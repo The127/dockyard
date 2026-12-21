@@ -212,7 +212,7 @@ func (r *ManifestRepository) Delete(manifest *repositories.Manifest) {
 }
 
 func (r *ManifestRepository) ExecuteDelete(ctx context.Context, tx *sql.Tx, manifest *repositories.Manifest) error {
-	s := sqlbuilder.DeleteFrom("manifest")
+	s := sqlbuilder.DeleteFrom("manifests")
 	s.Where(s.Equal("id", manifest.GetId()))
 
 	query, args := s.BuildWithFlavor(sqlbuilder.PostgreSQL)

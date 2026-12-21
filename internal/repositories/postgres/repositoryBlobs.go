@@ -77,7 +77,7 @@ func (r *RepositoryBlobRepository) selectQuery(filter *repositories.RepositoryBl
 	).From("repository_blobs")
 
 	if filter.HasId() {
-		s.Where(s.Equal("project_accesses.id", filter.GetId()))
+		s.Where(s.Equal("repository_blobs.id", filter.GetId()))
 	}
 
 	if filter.HasRepositoryId() {

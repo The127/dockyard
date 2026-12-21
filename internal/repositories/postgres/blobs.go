@@ -189,7 +189,7 @@ func (r *BlobRepository) Delete(blob *repositories.Blob) {
 }
 
 func (r *BlobRepository) ExecuteDelete(ctx context.Context, tx *sql.Tx, blob *repositories.Blob) error {
-	s := sqlbuilder.DeleteFrom("blob")
+	s := sqlbuilder.DeleteFrom("blobs")
 	s.Where(s.Equal("id", blob.GetId()))
 
 	query, args := s.BuildWithFlavor(sqlbuilder.PostgreSQL)
