@@ -22,7 +22,7 @@ COPY . .
 RUN golinq build -o dockyard ./cmd/dockyard
 
 # ---- Runtime stage ----
-FROM alpine:3.24.4 AS runtime
+FROM alpine:3.25.1 AS runtime
 
 WORKDIR /app
 
