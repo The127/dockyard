@@ -135,13 +135,6 @@ docker pull localhost:8082/tenant/project/myimage:latest
 golinq test ./...
 ```
 
-The tests of the Postgres repositories need a PostgreSQL server. If `DOCKYARD_TEST_POSTGRES` is not set, they are skipped. To run them, start a server and set it to its `host:port`:
-
-```bash
-docker run -d --rm -p 5799:5432 -e POSTGRES_USER=user -e POSTGRES_PASSWORD=password -e POSTGRES_DB=dockyard postgres:17
-DOCKYARD_TEST_POSTGRES=localhost:5799 golinq test ./...
-```
-
 ### Database migrations
 
 The tables follow the `*Row` structs in `internal/repositories/postgres/model.go`. If you change one, write the migration with golinq and commit the two files it makes:
@@ -151,8 +144,6 @@ golinq migrations add --dir internal/database/postgres/schema add_something
 ```
 
 The server applies new migrations when it starts.
-
-A database that an older version created with `sql-migrate` is adopted when the server starts. This needs the older version to have applied all its migrations. If it hasn't, the server says which one is missing.
 
 ### Building
 
