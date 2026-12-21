@@ -2,79 +2,48 @@ package postgres
 
 import (
 	"context"
-	"database/sql"
-	"errors"
 	"fmt"
 
-	"github.com/google/uuid"
-	"github.com/huandu/go-sqlbuilder"
+	"github.com/The127/golinq/linq"
 	"github.com/the127/dockyard/internal/change"
-	"github.com/the127/dockyard/internal/logging"
 	"github.com/the127/dockyard/internal/repositories"
-	"github.com/the127/dockyard/internal/utils"
 	"github.com/the127/dockyard/internal/utils/apiError"
 )
 
-type postgresRepository struct {
-	postgresBaseModel
-	projectId    uuid.UUID
-	slug         string
-	displayName  string
-	description  *string
-	readmeFileId *uuid.UUID
-	isPublic     bool
-}
-
-func mapRepository(r *repositories.Repository) *postgresRepository {
-	return &postgresRepository{
-		postgresBaseModel: mapBase(r.BaseModel),
-		projectId:         r.GetProjectId(),
-		slug:              r.GetSlug(),
-		displayName:       r.GetDisplayName(),
-		description:       r.GetDescription(),
-		readmeFileId:      r.GetReadmeFileId(),
-		isPublic:          r.GetIsPublic(),
+func newRepositoryRow(repository *repositories.Repository) repositoryRow {
+	return repositoryRow{
+		ID:           repository.GetId(),
+		CreatedAt:    repository.GetCreatedAt(),
+		UpdatedAt:    repository.GetUpdatedAt(),
+		Version:      versionOf(repository.BaseModel),
+		ProjectID:    repository.GetProjectId(),
+		Slug:         repository.GetSlug(),
+		DisplayName:  repository.GetDisplayName(),
+		Description:  repository.GetDescription(),
+		ReadmeFileID: repository.GetReadmeFileId(),
+		IsPublic:     repository.GetIsPublic(),
 	}
 }
 
-func (r *postgresRepository) Map() *repositories.Repository {
+func (row repositoryRow) toRepository() *repositories.Repository {
 	return repositories.NewRepositoryFromDB(
-		r.projectId,
-		r.slug,
-		r.displayName,
-		r.description,
-		r.readmeFileId,
-		r.isPublic,
-		r.MapBase(),
+		row.ProjectID,
+		row.Slug,
+		row.DisplayName,
+		row.Description,
+		row.ReadmeFileID,
+		row.IsPublic,
+		repositories.NewBaseModelFromDB(row.ID, row.CreatedAt, row.UpdatedAt, row.Version),
 	)
 }
 
-func (r *postgresRepository) scan(row RowScanner, totalCount *int) error {
-	ptrs := []any{
-		&r.id,
-		&r.createdAt,
-		&r.updatedAt,
-		&r.xmin,
-		&r.projectId,
-		&r.slug,
-		&r.displayName,
-		&r.description,
-		&r.readmeFileId,
-		&r.isPublic,
-	}
-	if totalCount != nil {
-		ptrs = append(ptrs, totalCount)
-	}
-	return row.Scan(ptrs...)
-}
-
 type RepositoryRepository struct {
-	db            *sql.DB
+	db            *linq.DB
 	changeTracker *change.Tracker
 	entityType    int
 }
 
-func NewPostgresRepositoryRepository(db *sql.DB, changeTracker *change.Tracker, entityType int) *RepositoryRepository {
+func NewPostgresRepositoryRepository(db *linq.DB, changeTracker *change.Tracker, entityType int) *RepositoryRepository {
 	return &RepositoryRepository{
 		db:            db,
 		changeTracker: changeTracker,
@@ -82,138 +51,68 @@ func NewPostgresRepositoryRepository(db *sql.DB, changeTracker *change.Tracker, 
 	}
 }
 
-func (r *RepositoryRepository) selectQuery(filter *repositories.RepositoryFilter) *sqlbuilder.SelectBuilder {
-	s := sqlbuilder.Select(
-		"repositories.id",
-		"repositories.created_at",
-		"repositories.updated_at",
-		"repositories.xmin",
-		"repositories.project_id",
-		"repositories.slug",
-		"repositories.display_name",
-		"repositories.description",
-		"repositories.readme_file_id",
-		"repositories.is_public",
-	).From("repositories")
+func (r *RepositoryRepository) query(filter *repositories.RepositoryFilter) linq.Query[repositoryRow] {
+	query := r.db.Source[repositoryRow]()
 
 	if filter.HasId() {
-		s.Where(s.Equal("repositories.id", filter.GetId()))
-	}
-
-	if filter.HasSlug() {
-		s.Where(s.Equal("repositories.slug", filter.GetSlug()))
+		id := filter.GetId()
+		query = query.Where(func(row repositoryRow) bool { return row.ID == id })
 	}
 
 	if filter.HasProjectId() {
-		s.Where(s.Equal("repositories.project_id", filter.GetProjectId()))
+		projectID := filter.GetProjectId()
+		query = query.Where(func(row repositoryRow) bool { return row.ProjectID == projectID })
 	}
 
-	return s
+	if filter.HasSlug() {
+		slug := filter.GetSlug()
+		query = query.Where(func(row repositoryRow) bool { return row.Slug == slug })
+	}
+
+	return query
 }
 
 func (r *RepositoryRepository) First(ctx context.Context, filter *repositories.RepositoryFilter) (*repositories.Repository, error) {
-	s := r.selectQuery(filter)
-	s.Limit(1)
-
-	query, args := s.BuildWithFlavor(sqlbuilder.PostgreSQL)
-	logging.Logger.Debugf("query: %s, args: %+v", query, args)
-	row := r.db.QueryRowContext(ctx, query, args...)
-
-	repository := &postgresRepository{}
-	err := repository.scan(row, nil)
-	switch {
-	case errors.Is(err, sql.ErrNoRows):
-		return nil, nil
-	case err != nil:
-		return nil, fmt.Errorf("scanning row: %w", err)
+	row, err := firstOrNil(r.query(filter).First(ctx))
+	if err != nil || row == nil {
+		return nil, err
 	}
 
-	return repository.Map(), nil
+	return row.toRepository(), nil
 }
 
 func (r *RepositoryRepository) Single(ctx context.Context, filter *repositories.RepositoryFilter) (*repositories.Repository, error) {
 	result, err := r.First(ctx, filter)
-	if err != nil {
-		return nil, err
-	}
-	if result == nil {
-		return nil, apiError.ErrApiRepositoryNotFound
-	}
-	return result, nil
+	return singleOrError(result, err, apiError.ErrApiRepositoryNotFound)
 }
 
 func (r *RepositoryRepository) List(ctx context.Context, filter *repositories.RepositoryFilter) ([]*repositories.Repository, int, error) {
-	s := r.selectQuery(filter)
-	s.SelectMore("count(*) over() as total_count")
-
-	query, args := s.BuildWithFlavor(sqlbuilder.PostgreSQL)
-	logging.Logger.Debugf("query: %s, args: %+v", query, args)
-	rows, err := r.db.QueryContext(ctx, query, args...)
+	rows, err := r.query(filter).ToList(ctx)
 	if err != nil {
 		return nil, 0, fmt.Errorf("querying db: %w", err)
 	}
-	defer utils.PanicOnError(rows.Close, "closing rows")
 
-	var repos []*repositories.Repository
-	var totalCount int
-	for rows.Next() {
-		repository := &postgresRepository{}
-		err := repository.scan(rows, &totalCount)
-		if err != nil {
-			return nil, 0, fmt.Errorf("scanning row: %w", err)
-		}
-
-		repos = append(repos, repository.Map())
+	var found []*repositories.Repository
+	for _, row := range rows {
+		found = append(found, row.toRepository())
 	}
 
-	return repos, totalCount, nil
+	return found, len(rows), nil
 }
 
 func (r *RepositoryRepository) Insert(repository *repositories.Repository) {
 	r.changeTracker.Add(change.NewEntry(change.Added, r.entityType, repository))
 }
 
-func (r *RepositoryRepository) ExecuteInsert(ctx context.Context, tx *sql.Tx, repository *repositories.Repository) error {
-	mapped := mapRepository(repository)
+func (r *RepositoryRepository) ExecuteInsert(ctx context.Context, tx *linq.DB, repository *repositories.Repository) error {
+	row := newRepositoryRow(repository)
 
-	s := sqlbuilder.InsertInto("repositories").
-		Cols(
-			"id",
-			"created_at",
-			"updated_at",
-			"project_id",
-			"slug",
-			"display_name",
-			"description",
-			"readme_file_id",
-			"is_public",
-		).
-		Values(
-			mapped.id,
-			mapped.createdAt,
-			mapped.updatedAt,
-			mapped.projectId,
-			mapped.slug,
-			mapped.displayName,
-			mapped.description,
-			mapped.readmeFileId,
-			mapped.isPublic,
-		)
-
-	s.Returning("xmin")
-
-	query, args := s.BuildWithFlavor(sqlbuilder.PostgreSQL)
-	logging.Logger.Debugf("query: %s, args: %+v", query, args)
-	row := tx.QueryRowContext(ctx, query, args...)
-
-	var xmin uint32
-
-	err := row.Scan(&xmin)
+	err := insertRow(ctx, tx, &row)
 	if err != nil {
 		return fmt.Errorf("inserting repository: %w", err)
 	}
 
-	repository.SetVersion(xmin)
+	repository.SetVersion(row.Version)
 	repository.ClearChanges()
 	return nil
 }
@@ -222,51 +121,31 @@ func (r *RepositoryRepository) Update(repository *repositories.Repository) {
 	r.changeTracker.Add(change.NewEntry(change.Updated, r.entityType, repository))
 }
 
-func (r *RepositoryRepository) ExecuteUpdate(ctx context.Context, tx *sql.Tx, repository *repositories.Repository) error {
+func (r *RepositoryRepository) ExecuteUpdate(ctx context.Context, tx *linq.DB, repository *repositories.Repository) error {
 	if !repository.HasChanges() {
 		return nil
 	}
 
-	mapped := mapRepository(repository)
+	row := newRepositoryRow(repository)
+	nextVersion := row.Version + 1
 
-	s := sqlbuilder.Update("repositories")
-	s.Where(s.Equal("id", repository.GetId()))
-	s.Where(s.Equal("xmin", repository.GetVersion()))
-
-	for _, field := range repository.GetChanges() {
-		switch field {
-		case repositories.RepositoryChangeDisplayName:
-			s.SetMore(s.Assign("display_name", mapped.displayName))
-		case repositories.RepositoryChangeDescription:
-			s.SetMore(s.Assign("description", mapped.description))
-		case repositories.RepositoryChangeReadmeFileId:
-			s.SetMore(s.Assign("readme_file_id", mapped.readmeFileId))
-		case repositories.RepositoryChangeIsPublic:
-			s.SetMore(s.Assign("is_public", mapped.isPublic))
-
-		default:
-			panic(fmt.Errorf("unknown repository change: %d", field))
-		}
-	}
-
-	s.Returning("xmin")
-	query, args := s.BuildWithFlavor(sqlbuilder.PostgreSQL)
-	logging.Logger.Debugf("query: %s, args: %+v", query, args)
-	row := tx.QueryRowContext(ctx, query, args...)
-
-	var xmin uint32
-
-	err := row.Scan(&xmin)
-	if errors.Is(err, sql.ErrNoRows) {
-		// no row was updated, which means the row was either already deleted or concurrently updated
-		return fmt.Errorf("updating repository: %w", apiError.ErrApiConcurrentUpdate)
-	}
-
+	updatedRows, err := tx.Source[repositoryRow]().
+		Where(func(existing repositoryRow) bool { return existing.ID == row.ID && existing.Version == row.Version }).
+		ExecuteUpdate(ctx, func(existing repositoryRow) repositoryRow {
+			return repositoryRow{
+				Version:      nextVersion,
+				DisplayName:  row.DisplayName,
+				Description:  row.Description,
+				ReadmeFileID: row.ReadmeFileID,
+				IsPublic:     row.IsPublic,
+			}
+		})
+	err = requireUpdatedRow(updatedRows, err)
 	if err != nil {
 		return fmt.Errorf("updating repository: %w", err)
 	}
 
-	repository.SetVersion(xmin)
+	repository.SetVersion(nextVersion)
 	repository.ClearChanges()
 	return nil
 }
@@ -275,13 +154,12 @@ func (r *RepositoryRepository) Delete(repository *repositories.Repository) {
 	r.changeTracker.Add(change.NewEntry(change.Deleted, r.entityType, repository))
 }
 
-func (r *RepositoryRepository) ExecuteDelete(ctx context.Context, tx *sql.Tx, repository *repositories.Repository) error {
-	s := sqlbuilder.DeleteFrom("repositories")
-	s.Where(s.Equal("id", repository.GetId()))
+func (r *RepositoryRepository) ExecuteDelete(ctx context.Context, tx *linq.DB, repository *repositories.Repository) error {
+	id := repository.GetId()
 
-	query, args := s.BuildWithFlavor(sqlbuilder.PostgreSQL)
-	logging.Logger.Debugf("query: %s, args: %+v", query, args)
-	_, err := tx.ExecContext(ctx, query, args...)
+	_, err := tx.Source[repositoryRow]().
+		Where(func(row repositoryRow) bool { return row.ID == id }).
+		ExecuteDelete(ctx)
 	if err != nil {
 		return fmt.Errorf("deleting repository: %w", err)
 	}

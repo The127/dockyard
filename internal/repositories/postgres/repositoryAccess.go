@@ -2,67 +2,41 @@ package postgres
 
 import (
 	"context"
-	"database/sql"
-	"errors"
 	"fmt"
 
-	"github.com/google/uuid"
-	"github.com/huandu/go-sqlbuilder"
+	"github.com/The127/golinq/linq"
 	"github.com/the127/dockyard/internal/change"
-	"github.com/the127/dockyard/internal/logging"
 	"github.com/the127/dockyard/internal/repositories"
-	"github.com/the127/dockyard/internal/utils"
-	"github.com/the127/dockyard/internal/utils/apiError"
 )
 
-type postgresRepositoryAccess struct {
-	postgresBaseModel
-	repositoryId uuid.UUID
-	userId       uuid.UUID
-	role         string
-}
-
-func mapRepositoryAccess(ra *repositories.RepositoryAccess) *postgresRepositoryAccess {
-	return &postgresRepositoryAccess{
-		postgresBaseModel: mapBase(ra.BaseModel),
-		repositoryId:      ra.GetRepositoryId(),
-		userId:            ra.GetUserId(),
-		role:              string(ra.GetRole()),
+func newRepositoryAccessRow(repositoryAccess *repositories.RepositoryAccess) repositoryAccessRow {
+	return repositoryAccessRow{
+		ID:           repositoryAccess.GetId(),
+		CreatedAt:    repositoryAccess.GetCreatedAt(),
+		UpdatedAt:    repositoryAccess.GetUpdatedAt(),
+		Version:      versionOf(repositoryAccess.BaseModel),
+		RepositoryID: repositoryAccess.GetRepositoryId(),
+		UserID:       repositoryAccess.GetUserId(),
+		Role:         string(repositoryAccess.GetRole()),
 	}
 }
 
-func (ra *postgresRepositoryAccess) Map() *repositories.RepositoryAccess {
+func (row repositoryAccessRow) toRepositoryAccess() *repositories.RepositoryAccess {
 	return repositories.NewRepositoryAccessFromDB(
-		ra.repositoryId,
-		ra.userId,
-		repositories.RepositoryAccessRole(ra.role),
-		ra.MapBase(),
+		row.RepositoryID,
+		row.UserID,
+		repositories.RepositoryAccessRole(row.Role),
+		repositories.NewBaseModelFromDB(row.ID, row.CreatedAt, row.UpdatedAt, row.Version),
 	)
 }
 
-func (ra *postgresRepositoryAccess) scan(row RowScanner, totalCount *int) error {
-	ptrs := []any{
-		&ra.id,
-		&ra.createdAt,
-		&ra.updatedAt,
-		&ra.xmin,
-		&ra.repositoryId,
-		&ra.userId,
-		&ra.role,
-	}
-	if totalCount != nil {
-		ptrs = append(ptrs, totalCount)
-	}
-	return row.Scan(ptrs...)
-}
-
 type RepositoryAccessRepository struct {
-	db            *sql.DB
+	db            *linq.DB
 	changeTracker *change.Tracker
 	entityType    int
 }
 
-func NewPostgresRepositoryAccessRepository(db *sql.DB, changeTracker *change.Tracker, entityType int) *RepositoryAccessRepository {
+func NewPostgresRepositoryAccessRepository(db *linq.DB, changeTracker *change.Tracker, entityType int) *RepositoryAccessRepository {
 	return &RepositoryAccessRepository{
 		db:            db,
 		changeTracker: changeTracker,
@@ -70,113 +44,63 @@ func NewPostgresRepositoryAccessRepository(db *sql.DB, changeTracker *change.Tra
 	}
 }
 
-func (r *RepositoryAccessRepository) selectQuery(filter *repositories.RepositoryAccessFilter) *sqlbuilder.SelectBuilder {
-	s := sqlbuilder.Select(
-		"repository_accesses.id",
-		"repository_accesses.created_at",
-		"repository_accesses.updated_at",
-		"repository_accesses.xmin",
-		"repository_accesses.repository_id",
-		"repository_accesses.user_id",
-		"repository_accesses.role",
-	).From("repository_accesses")
+func (r *RepositoryAccessRepository) query(filter *repositories.RepositoryAccessFilter) linq.Query[repositoryAccessRow] {
+	query := r.db.Source[repositoryAccessRow]()
 
 	if filter.HasId() {
-		s.Where(s.Equal("repository_accesses.id", filter.GetId()))
+		id := filter.GetId()
+		query = query.Where(func(row repositoryAccessRow) bool { return row.ID == id })
 	}
 
 	if filter.HasRepositoryId() {
-		s.Where(s.Equal("repository_accesses.repository_id", filter.GetRepositoryId()))
+		repositoryID := filter.GetRepositoryId()
+		query = query.Where(func(row repositoryAccessRow) bool { return row.RepositoryID == repositoryID })
 	}
 
-	return s
+	if filter.HasUserId() {
+		userID := filter.GetUserId()
+		query = query.Where(func(row repositoryAccessRow) bool { return row.UserID == userID })
+	}
+
+	return query
 }
 
 func (r *RepositoryAccessRepository) First(ctx context.Context, filter *repositories.RepositoryAccessFilter) (*repositories.RepositoryAccess, error) {
-	s := r.selectQuery(filter)
-	s.Limit(1)
-
-	query, args := s.BuildWithFlavor(sqlbuilder.PostgreSQL)
-	logging.Logger.Debugf("query: %s, args: %+v", query, args)
-	row := r.db.QueryRowContext(ctx, query, args...)
-
-	repositoryAccess := &postgresRepositoryAccess{}
-	err := repositoryAccess.scan(row, nil)
-	switch {
-	case errors.Is(err, sql.ErrNoRows):
-		return nil, nil
-	case err != nil:
-		return nil, fmt.Errorf("scanning row: %w", err)
+	row, err := firstOrNil(r.query(filter).First(ctx))
+	if err != nil || row == nil {
+		return nil, err
 	}
 
-	return repositoryAccess.Map(), nil
+	return row.toRepositoryAccess(), nil
 }
 
 func (r *RepositoryAccessRepository) List(ctx context.Context, filter *repositories.RepositoryAccessFilter) ([]*repositories.RepositoryAccess, int, error) {
-	s := r.selectQuery(filter)
-	s.SelectMore("count(*) over() as total_count")
-
-	query, args := s.BuildWithFlavor(sqlbuilder.PostgreSQL)
-	logging.Logger.Debugf("query: %s, args: %+v", query, args)
-	rows, err := r.db.QueryContext(ctx, query, args...)
+	rows, err := r.query(filter).ToList(ctx)
 	if err != nil {
 		return nil, 0, fmt.Errorf("querying db: %w", err)
 	}
-	defer utils.PanicOnError(rows.Close, "closing rows")
 
 	var repositoryAccesses []*repositories.RepositoryAccess
-	var totalCount int
-	for rows.Next() {
-		repositoryAccess := &postgresRepositoryAccess{}
-		err := repositoryAccess.scan(rows, &totalCount)
-		if err != nil {
-			return nil, 0, fmt.Errorf("scanning row: %w", err)
-		}
-		repositoryAccesses = append(repositoryAccesses, repositoryAccess.Map())
+	for _, row := range rows {
+		repositoryAccesses = append(repositoryAccesses, row.toRepositoryAccess())
 	}
 
-	return repositoryAccesses, totalCount, nil
+	return repositoryAccesses, len(rows), nil
 }
 
 func (r *RepositoryAccessRepository) Insert(repositoryAccess *repositories.RepositoryAccess) {
 	r.changeTracker.Add(change.NewEntry(change.Added, r.entityType, repositoryAccess))
 }
 
-func (r *RepositoryAccessRepository) ExecuteInsert(ctx context.Context, tx *sql.Tx, repositoryAccess *repositories.RepositoryAccess) error {
-	mapped := mapRepositoryAccess(repositoryAccess)
+func (r *RepositoryAccessRepository) ExecuteInsert(ctx context.Context, tx *linq.DB, repositoryAccess *repositories.RepositoryAccess) error {
+	row := newRepositoryAccessRow(repositoryAccess)
 
-	s := sqlbuilder.InsertInto("repository_accesses").
-		Cols(
-			"id",
-			"created_at",
-			"updated_at",
-			"repository_id",
-			"user_id",
-			"role",
-		).
-		Values(
-			mapped.id,
-			mapped.createdAt,
-			mapped.updatedAt,
-			mapped.repositoryId,
-			mapped.userId,
-			mapped.role,
-		)
-
-	s.Returning("xmin")
-
-	query, args := s.BuildWithFlavor(sqlbuilder.PostgreSQL)
-	logging.Logger.Debugf("query: %s, args: %+v", query, args)
-	row := tx.QueryRowContext(ctx, query, args...)
-
-	var xmin uint32
-
-	err := row.Scan(&xmin)
+	err := insertRow(ctx, tx, &row)
 	if err != nil {
 		return fmt.Errorf("inserting repository access: %w", err)
 	}
 
-	repositoryAccess.SetVersion(xmin)
+	repositoryAccess.SetVersion(row.Version)
 	repositoryAccess.ClearChanges()
 	return nil
 }
@@ -185,44 +109,30 @@ func (r *RepositoryAccessRepository) Update(repositoryAccess *repositories.Repos
 	r.changeTracker.Add(change.NewEntry(change.Updated, r.entityType, repositoryAccess))
 }
 
-func (r *RepositoryAccessRepository) ExecuteUpdate(ctx context.Context, tx *sql.Tx, repositoryAccess *repositories.RepositoryAccess) error {
+func (r *RepositoryAccessRepository) ExecuteUpdate(ctx context.Context, tx *linq.DB, repositoryAccess *repositories.RepositoryAccess) error {
 	if !repositoryAccess.HasChanges() {
 		return nil
 	}
 
-	mapped := mapRepositoryAccess(repositoryAccess)
+	row := newRepositoryAccessRow(repositoryAccess)
+	nextVersion := row.Version + 1
 
-	s := sqlbuilder.Update("repository_accesses")
-	s.Where(s.Equal("id", repositoryAccess.GetId()))
-	s.Where(s.Equal("xmin", repositoryAccess.GetVersion()))
-
-	for _, field := range repositoryAccess.GetChanges() {
-		switch field {
-		case repositories.RepositoryAccessChangeRole:
-			s.SetMore(s.Assign("role", mapped.role))
-		default:
-			panic(fmt.Errorf("unknown repositoryAccess change: %d", field))
-		}
-	}
-
-	s.Returning("xmin")
-	query, args := s.BuildWithFlavor(sqlbuilder.PostgreSQL)
-	logging.Logger.Debugf("query: %s, args: %+v", query, args)
-	row := tx.QueryRowContext(ctx, query, args...)
-
-	var xmin uint32
-
-	err := row.Scan(&xmin)
-	if errors.Is(err, sql.ErrNoRows) {
-		// no row was updated, which means the row was either already deleted or concurrently updated
-		return fmt.Errorf("updating repository access: %w", apiError.ErrApiConcurrentUpdate)
-	}
-
+	updatedRows, err := tx.Source[repositoryAccessRow]().
+		Where(func(existing repositoryAccessRow) bool {
+			return existing.ID == row.ID && existing.Version == row.Version
+		}).
+		ExecuteUpdate(ctx, func(existing repositoryAccessRow) repositoryAccessRow {
+			return repositoryAccessRow{
+				Version: nextVersion,
+				Role:    row.Role,
+			}
+		})
+	err = requireUpdatedRow(updatedRows, err)
 	if err != nil {
 		return fmt.Errorf("updating repository access: %w", err)
 	}
 
-	repositoryAccess.SetVersion(xmin)
+	repositoryAccess.SetVersion(nextVersion)
 	repositoryAccess.ClearChanges()
 	return nil
 }
@@ -231,13 +141,12 @@ func (r *RepositoryAccessRepository) Delete(repositoryAccess *repositories.Repos
 	r.changeTracker.Add(change.NewEntry(change.Deleted, r.entityType, repositoryAccess))
 }
 
-func (r *RepositoryAccessRepository) ExecuteDelete(ctx context.Context, tx *sql.Tx, repositoryAccess *repositories.RepositoryAccess) error {
-	s := sqlbuilder.DeleteFrom("repository_accesses")
-	s.Where(s.Equal("id", repositoryAccess.GetId()))
+func (r *RepositoryAccessRepository) ExecuteDelete(ctx context.Context, tx *linq.DB, repositoryAccess *repositories.RepositoryAccess) error {
+	id := repositoryAccess.GetId()
 
-	query, args := s.BuildWithFlavor(sqlbuilder.PostgreSQL)
-	logging.Logger.Debugf("query: %s, args: %+v", query, args)
-	_, err := tx.ExecContext(ctx, query, args...)
+	_, err := tx.Source[repositoryAccessRow]().
+		Where(func(row repositoryAccessRow) bool { return row.ID == id }).
+		ExecuteDelete(ctx)
 	if err != nil {
 		return fmt.Errorf("deleting repository access: %w", err)
 	}

@@ -1,5 +1,3 @@
--- +migrate Up
-
 create extension if not exists "hstore";
 
 create table blobs
@@ -199,4 +197,25 @@ create table repository_accesses
     unique (repository_id, user_id)
 );
 
--- +migrate Down
+alter table manifests add column media_type text not null default '';
+
+-- what sql-migrate keeps about the migrations it applied
+create table gorp_migrations
+(
+    id         text        not null primary key,
+    applied_at timestamptz
+);
+insert into gorp_migrations (id, applied_at)
+values ('001_initial.sql', now()),
+       ('002_manifest_media_type.sql', now());
+
+-- one row in every table that the script changes, and a file without a size
+insert into tenants (id, created_at, updated_at, slug, display_name, oidc_client, oidc_issuer, oidc_role_claim,
+                     oidc_role_claim_format, oidc_role_mapping)
+values ('00000000-0000-0000-0000-000000000001', now(), now(), 'old-tenant', 'Old tenant', 'client', 'issuer', 'roles',
+        'flat', 'admins=>admin');
+insert into projects (id, created_at, updated_at, tenant_id, slug, display_name)
+values ('00000000-0000-0000-0000-000000000002', now(), now(), '00000000-0000-0000-0000-000000000001', 'old-project',
+        'Old project');
+insert into files (id, created_at, updated_at, digest, content_type, data, size)
+values ('00000000-0000-0000-0000-000000000003', now(), now(), 'sha256:file', 'text/markdown', 'readme', null);

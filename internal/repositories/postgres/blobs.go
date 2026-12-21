@@ -2,63 +2,40 @@ package postgres
 
 import (
 	"context"
-	"database/sql"
-	"errors"
 	"fmt"
 
+	"github.com/The127/golinq/linq"
 	"github.com/the127/dockyard/internal/change"
-	"github.com/the127/dockyard/internal/logging"
 	"github.com/the127/dockyard/internal/repositories"
-	"github.com/the127/dockyard/internal/utils"
 	"github.com/the127/dockyard/internal/utils/apiError"
-
-	"github.com/huandu/go-sqlbuilder"
 )
 
-type postgresBlob struct {
-	postgresBaseModel
-	digest string
-	size   int64
-}
-
-func mapBlob(blob *repositories.Blob) *postgresBlob {
-	return &postgresBlob{
-		postgresBaseModel: mapBase(blob.BaseModel),
-		digest:            blob.GetDigest(),
-		size:              blob.GetSize(),
+func newBlobRow(blob *repositories.Blob) blobRow {
+	return blobRow{
+		ID:        blob.GetId(),
+		CreatedAt: blob.GetCreatedAt(),
+		UpdatedAt: blob.GetUpdatedAt(),
+		Version:   versionOf(blob.BaseModel),
+		Digest:    blob.GetDigest(),
+		Size:      blob.GetSize(),
 	}
 }
 
-func (b *postgresBlob) Map() *repositories.Blob {
+func (row blobRow) toBlob() *repositories.Blob {
 	return repositories.NewBlobFromDB(
-		b.digest,
-		b.size,
-		b.MapBase(),
+		row.Digest,
+		row.Size,
+		repositories.NewBaseModelFromDB(row.ID, row.CreatedAt, row.UpdatedAt, row.Version),
 	)
 }
 
-func (b *postgresBlob) scan(row RowScanner, totalCount *int) error {
-	ptrs := []any{
-		&b.id,
-		&b.createdAt,
-		&b.updatedAt,
-		&b.xmin,
-		&b.digest,
-		&b.size,
-	}
-	if totalCount != nil {
-		ptrs = append(ptrs, totalCount)
-	}
-	return row.Scan(ptrs...)
-}
-
 type BlobRepository struct {
-	db            *sql.DB
+	db            *linq.DB
 	changeTracker *change.Tracker
 	entityType    int
 }
 
-func NewPostgresBlobRepository(db *sql.DB, changeTracker *change.Tracker, entityType int) *BlobRepository {
+func NewPostgresBlobRepository(db *linq.DB, changeTracker *change.Tracker, entityType int) *BlobRepository {
 	return &BlobRepository{
 		db:            db,
 		changeTracker: changeTracker,
@@ -66,121 +43,63 @@ func NewPostgresBlobRepository(db *sql.DB, changeTracker *change.Tracker, entity
 	}
 }
 
-func (r *BlobRepository) selectQuery(filter *repositories.BlobFilter) *sqlbuilder.SelectBuilder {
-	s := sqlbuilder.Select(
-		"blobs.id",
-		"blobs.created_at",
-		"blobs.updated_at",
-		"blobs.xmin",
-		"blobs.digest",
-		"blobs.size",
-	).From("blobs")
-
-	if filter.HasDigest() {
-		s.Where(s.Equal("blobs.digest", filter.GetDigest()))
-	}
+func (r *BlobRepository) query(filter *repositories.BlobFilter) linq.Query[blobRow] {
+	query := r.db.Source[blobRow]()
 
 	if filter.HasId() {
-		s.Where(s.Equal("blobs.id", filter.GetId()))
+		id := filter.GetId()
+		query = query.Where(func(row blobRow) bool { return row.ID == id })
 	}
 
-	return s
+	if filter.HasDigest() {
+		digest := filter.GetDigest()
+		query = query.Where(func(row blobRow) bool { return row.Digest == digest })
+	}
+
+	return query
 }
 
 func (r *BlobRepository) First(ctx context.Context, filter *repositories.BlobFilter) (*repositories.Blob, error) {
-	s := r.selectQuery(filter)
-	s.Limit(1)
-
-	query, args := s.BuildWithFlavor(sqlbuilder.PostgreSQL)
-	logging.Logger.Debugf("query: %s, args: %+v", query, args)
-	row := r.db.QueryRowContext(ctx, query, args...)
-
-	blob := &postgresBlob{}
-	err := blob.scan(row, nil)
-	switch {
-	case errors.Is(err, sql.ErrNoRows):
-		return nil, nil
-	case err != nil:
-		return nil, fmt.Errorf("scanning row: %w", err)
+	row, err := firstOrNil(r.query(filter).First(ctx))
+	if err != nil || row == nil {
+		return nil, err
 	}
 
-	return blob.Map(), nil
+	return row.toBlob(), nil
 }
 
 func (r *BlobRepository) Single(ctx context.Context, filter *repositories.BlobFilter) (*repositories.Blob, error) {
 	result, err := r.First(ctx, filter)
-	if err != nil {
-		return nil, err
-	}
-	if result == nil {
-		return nil, apiError.ErrApiBlobNotFound
-	}
-	return result, nil
+	return singleOrError(result, err, apiError.ErrApiBlobNotFound)
 }
 
 func (r *BlobRepository) List(ctx context.Context, filter *repositories.BlobFilter) ([]*repositories.Blob, int, error) {
-	s := r.selectQuery(filter)
-	s.SelectMore("count(*) over() as total_count")
-
-	query, args := s.BuildWithFlavor(sqlbuilder.PostgreSQL)
-	logging.Logger.Debugf("query: %s, args: %+v", query, args)
-	rows, err := r.db.QueryContext(ctx, query, args...)
+	rows, err := r.query(filter).ToList(ctx)
 	if err != nil {
 		return nil, 0, fmt.Errorf("querying db: %w", err)
 	}
-	defer utils.PanicOnError(rows.Close, "closing rows")
 
 	var blobs []*repositories.Blob
-	var totalCount int
-	for rows.Next() {
-		blob := &postgresBlob{}
-		err := blob.scan(rows, &totalCount)
-		if err != nil {
-			return nil, 0, fmt.Errorf("scanning row: %w", err)
-		}
-		blobs = append(blobs, blob.Map())
+	for _, row := range rows {
+		blobs = append(blobs, row.toBlob())
 	}
 
-	return blobs, totalCount, nil
+	return blobs, len(rows), nil
 }
 
 func (r *BlobRepository) Insert(blob *repositories.Blob) {
 	r.changeTracker.Add(change.NewEntry(change.Added, r.entityType, blob))
 }
 
-func (r *BlobRepository) ExecuteInsert(ctx context.Context, tx *sql.Tx, blob *repositories.Blob) error {
-	mapped := mapBlob(blob)
+func (r *BlobRepository) ExecuteInsert(ctx context.Context, tx *linq.DB, blob *repositories.Blob) error {
+	row := newBlobRow(blob)
 
-	s := sqlbuilder.InsertInto("blobs").
-		Cols(
-			"id",
-			"created_at",
-			"updated_at",
-			"digest",
-			"size",
-		).
-		Values(
-			mapped.id,
-			mapped.createdAt,
-			mapped.updatedAt,
-			mapped.digest,
-			mapped.size,
-		)
-
-	s.Returning("xmin")
-
-	query, args := s.BuildWithFlavor(sqlbuilder.PostgreSQL)
-	logging.Logger.Debugf("query: %s, args: %+v", query, args)
-	row := tx.QueryRowContext(ctx, query, args...)
-
-	var xmin uint32
-
-	err := row.Scan(&xmin)
+	err := insertRow(ctx, tx, &row)
 	if err != nil {
 		return fmt.Errorf("inserting blob: %w", err)
 	}
 
-	blob.SetVersion(xmin)
+	blob.SetVersion(row.Version)
 	return nil
 }
 
@@ -188,13 +107,12 @@ func (r *BlobRepository) Delete(blob *repositories.Blob) {
 	r.changeTracker.Add(change.NewEntry(change.Deleted, r.entityType, blob))
 }
 
-func (r *BlobRepository) ExecuteDelete(ctx context.Context, tx *sql.Tx, blob *repositories.Blob) error {
-	s := sqlbuilder.DeleteFrom("blobs")
-	s.Where(s.Equal("id", blob.GetId()))
+func (r *BlobRepository) ExecuteDelete(ctx context.Context, tx *linq.DB, blob *repositories.Blob) error {
+	id := blob.GetId()
 
-	query, args := s.BuildWithFlavor(sqlbuilder.PostgreSQL)
-	logging.Logger.Debugf("query: %s, args: %+v", query, args)
-	_, err := tx.ExecContext(ctx, query, args...)
+	_, err := tx.Source[blobRow]().
+		Where(func(row blobRow) bool { return row.ID == id }).
+		ExecuteDelete(ctx)
 	if err != nil {
 		return fmt.Errorf("deleting blob: %w", err)
 	}

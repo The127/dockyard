@@ -2,99 +2,60 @@ package postgres
 
 import (
 	"context"
-	"database/sql"
-	"errors"
 	"fmt"
+	"maps"
 
-	"github.com/huandu/go-sqlbuilder"
-	"github.com/lib/pq/hstore"
+	"github.com/The127/golinq/linq"
 	"github.com/the127/dockyard/internal/change"
-	"github.com/the127/dockyard/internal/logging"
 	"github.com/the127/dockyard/internal/repositories"
-	"github.com/the127/dockyard/internal/utils"
 	"github.com/the127/dockyard/internal/utils/apiError"
 )
 
-type postgresTenant struct {
-	postgresBaseModel
-	slug        string
-	displayName string
+func newTenantRow(tenant *repositories.Tenant) tenantRow {
+	// A tenant with no role mapping stores an empty one, because the column can't be NULL.
+	roleMapping := linq.Hstore{}
+	maps.Copy(roleMapping, tenant.GetOidcRoleMapping())
 
-	oidcClient          string
-	oidcIssuer          string
-	oidcRoleClaim       string
-	oidcRoleClaimFormat string
-	oidcRoleMapping     hstore.Hstore
-}
-
-func mapTenant(tenant *repositories.Tenant) *postgresTenant {
-	oidcRoleMapping := hstore.Hstore{
-		Map: make(map[string]sql.NullString),
-	}
-
-	for k, v := range tenant.GetOidcRoleMapping() {
-		oidcRoleMapping.Map[k] = sql.NullString{String: v, Valid: true}
-	}
-
-	return &postgresTenant{
-		postgresBaseModel:   mapBase(tenant.BaseModel),
-		slug:                tenant.GetSlug(),
-		displayName:         tenant.GetDisplayName(),
-		oidcClient:          tenant.GetOidcClient(),
-		oidcIssuer:          tenant.GetOidcIssuer(),
-		oidcRoleClaim:       tenant.GetOidcRoleClaim(),
-		oidcRoleClaimFormat: tenant.GetOidcRoleClaimFormat(),
-		oidcRoleMapping:     oidcRoleMapping,
+	return tenantRow{
+		ID:                  tenant.GetId(),
+		CreatedAt:           tenant.GetCreatedAt(),
+		UpdatedAt:           tenant.GetUpdatedAt(),
+		Version:             versionOf(tenant.BaseModel),
+		Slug:                tenant.GetSlug(),
+		DisplayName:         tenant.GetDisplayName(),
+		OidcClient:          tenant.GetOidcClient(),
+		OidcIssuer:          tenant.GetOidcIssuer(),
+		OidcRoleClaim:       tenant.GetOidcRoleClaim(),
+		OidcRoleClaimFormat: tenant.GetOidcRoleClaimFormat(),
+		OidcRoleMapping:     roleMapping,
 	}
 }
 
-func (t *postgresTenant) Map() *repositories.Tenant {
-	oidcRoleMapping := make(map[string]string)
-	for k, v := range t.oidcRoleMapping.Map {
-		oidcRoleMapping[k] = v.String
-	}
+func (row tenantRow) toTenant() *repositories.Tenant {
+	oidcRoleMapping := make(map[string]string, len(row.OidcRoleMapping))
+	maps.Copy(oidcRoleMapping, row.OidcRoleMapping)
 
 	return repositories.NewTenantFromDB(
-		t.slug,
-		t.displayName,
+		row.Slug,
+		row.DisplayName,
 		repositories.NewTenantOidcConfig(
-			t.oidcClient,
-			t.oidcIssuer,
-			t.oidcRoleClaim,
-			t.oidcRoleClaimFormat,
+			row.OidcClient,
+			row.OidcIssuer,
+			row.OidcRoleClaim,
+			row.OidcRoleClaimFormat,
 			oidcRoleMapping,
 		),
-		t.MapBase(),
+		repositories.NewBaseModelFromDB(row.ID, row.CreatedAt, row.UpdatedAt, row.Version),
 	)
 }
 
-func (t *postgresTenant) scan(row RowScanner, totalCount *int) error {
-	ptrs := []any{
-		&t.id,
-		&t.createdAt,
-		&t.updatedAt,
-		&t.xmin,
-		&t.slug,
-		&t.displayName,
-		&t.oidcClient,
-		&t.oidcIssuer,
-		&t.oidcRoleClaim,
-		&t.oidcRoleClaimFormat,
-		&t.oidcRoleMapping,
-	}
-	if totalCount != nil {
-		ptrs = append(ptrs, totalCount)
-	}
-	return row.Scan(ptrs...)
-}
-
 type TenantRepository struct {
-	db            *sql.DB
+	db            *linq.DB
 	changeTracker *change.Tracker
 	entityType    int
 }
 
-func NewPostgresTenantRepository(db *sql.DB, changeTracker *change.Tracker, entityType int) *TenantRepository {
+func NewPostgresTenantRepository(db *linq.DB, changeTracker *change.Tracker, entityType int) *TenantRepository {
 	return &TenantRepository{
 		db:            db,
 		changeTracker: changeTracker,
@@ -102,136 +63,63 @@ func NewPostgresTenantRepository(db *sql.DB, changeTracker *change.Tracker, enti
 	}
 }
 
-func (r *TenantRepository) selectQuery(filter *repositories.TenantFilter) *sqlbuilder.SelectBuilder {
-	s := sqlbuilder.Select(
-		"tenants.id",
-		"tenants.created_at",
-		"tenants.updated_at",
-		"tenants.xmin",
-		"tenants.slug",
-		"tenants.display_name",
-		"tenants.oidc_client",
-		"tenants.oidc_issuer",
-		"tenants.oidc_role_claim",
-		"tenants.oidc_role_claim_format",
-		"tenants.oidc_role_mapping",
-	).From("tenants")
+func (r *TenantRepository) query(filter *repositories.TenantFilter) linq.Query[tenantRow] {
+	query := r.db.Source[tenantRow]()
 
 	if filter.HasId() {
-		s.Where(s.Equal("tenants.id", filter.GetId()))
+		id := filter.GetId()
+		query = query.Where(func(row tenantRow) bool { return row.ID == id })
 	}
 
 	if filter.HasSlug() {
-		s.Where(s.Equal("tenants.slug", filter.GetSlug()))
+		slug := filter.GetSlug()
+		query = query.Where(func(row tenantRow) bool { return row.Slug == slug })
 	}
 
-	return s
+	return query
 }
 
 func (r *TenantRepository) First(ctx context.Context, filter *repositories.TenantFilter) (*repositories.Tenant, error) {
-	s := r.selectQuery(filter)
-	s.Limit(1)
-
-	query, args := s.BuildWithFlavor(sqlbuilder.PostgreSQL)
-	logging.Logger.Debugf("query: %s, args: %+v", query, args)
-	row := r.db.QueryRowContext(ctx, query, args...)
-
-	tenant := &postgresTenant{}
-	err := tenant.scan(row, nil)
-	switch {
-	case errors.Is(err, sql.ErrNoRows):
-		return nil, nil
-	case err != nil:
-		return nil, fmt.Errorf("scanning row: %w", err)
+	row, err := firstOrNil(r.query(filter).First(ctx))
+	if err != nil || row == nil {
+		return nil, err
 	}
 
-	return tenant.Map(), nil
+	return row.toTenant(), nil
 }
 
 func (r *TenantRepository) Single(ctx context.Context, filter *repositories.TenantFilter) (*repositories.Tenant, error) {
 	result, err := r.First(ctx, filter)
-	if err != nil {
-		return nil, err
-	}
-	if result == nil {
-		return nil, apiError.ErrApiProjectNotFound
-	}
-	return result, nil
+	return singleOrError(result, err, apiError.ErrApiProjectNotFound)
 }
 
 func (r *TenantRepository) List(ctx context.Context, filter *repositories.TenantFilter) ([]*repositories.Tenant, int, error) {
-	s := r.selectQuery(filter)
-	s.SelectMore("count(*) over() as total_count")
-
-	query, args := s.BuildWithFlavor(sqlbuilder.PostgreSQL)
-	logging.Logger.Debugf("query: %s, args: %+v", query, args)
-	rows, err := r.db.QueryContext(ctx, query, args...)
+	rows, err := r.query(filter).ToList(ctx)
 	if err != nil {
 		return nil, 0, fmt.Errorf("querying db: %w", err)
 	}
-	defer utils.PanicOnError(rows.Close, "closing rows")
 
 	var tenants []*repositories.Tenant
-	var totalCount int
-	for rows.Next() {
-		tenant := &postgresTenant{}
-		err := tenant.scan(rows, &totalCount)
-		if err != nil {
-			return nil, 0, fmt.Errorf("scanning row: %w", err)
-		}
-		tenants = append(tenants, tenant.Map())
+	for _, row := range rows {
+		tenants = append(tenants, row.toTenant())
 	}
 
-	return tenants, totalCount, nil
+	return tenants, len(rows), nil
 }
 
 func (r *TenantRepository) Insert(tenant *repositories.Tenant) {
 	r.changeTracker.Add(change.NewEntry(change.Added, r.entityType, tenant))
 }
 
-func (r *TenantRepository) ExecuteInsert(ctx context.Context, tx *sql.Tx, tenant *repositories.Tenant) error {
-	mapped := mapTenant(tenant)
+func (r *TenantRepository) ExecuteInsert(ctx context.Context, tx *linq.DB, tenant *repositories.Tenant) error {
+	row := newTenantRow(tenant)
 
-	s := sqlbuilder.InsertInto("tenants").
-		Cols(
-			"id",
-			"created_at",
-			"updated_at",
-			"slug",
-			"display_name",
-			"oidc_client",
-			"oidc_issuer",
-			"oidc_role_claim",
-			"oidc_role_claim_format",
-			"oidc_role_mapping",
-		).
-		Values(
-			mapped.id,
-			mapped.createdAt,
-			mapped.updatedAt,
-			mapped.slug,
-			mapped.displayName,
-			mapped.oidcClient,
-			mapped.oidcIssuer,
-			mapped.oidcRoleClaim,
-			mapped.oidcRoleClaimFormat,
-			mapped.oidcRoleMapping,
-		)
-
-	s.Returning("xmin")
-
-	query, args := s.BuildWithFlavor(sqlbuilder.PostgreSQL)
-	logging.Logger.Debugf("query: %s, args: %+v", query, args)
-	row := tx.QueryRowContext(ctx, query, args...)
-
-	var xmin uint32
-
-	err := row.Scan(&xmin)
+	err := insertRow(ctx, tx, &row)
 	if err != nil {
 		return fmt.Errorf("inserting tenant: %w", err)
 	}
 
-	tenant.SetVersion(xmin)
+	tenant.SetVersion(row.Version)
 	tenant.ClearChanges()
 	return nil
 }
@@ -240,55 +128,35 @@ func (r *TenantRepository) Update(tenant *repositories.Tenant) {
 	r.changeTracker.Add(change.NewEntry(change.Updated, r.entityType, tenant))
 }
 
-func (r *TenantRepository) ExecuteUpdate(ctx context.Context, tx *sql.Tx, tenant *repositories.Tenant) error {
+func (r *TenantRepository) ExecuteUpdate(ctx context.Context, tx *linq.DB, tenant *repositories.Tenant) error {
 	if !tenant.HasChanges() {
 		return nil
 	}
 
-	mapped := mapTenant(tenant)
+	row := newTenantRow(tenant)
+	nextVersion := row.Version + 1
 
-	s := sqlbuilder.Update("tenants")
-	s.Where(s.Equal("id", tenant.GetId()))
-	s.Where(s.Equal("xmin", tenant.GetVersion()))
-
-	for _, field := range tenant.GetChanges() {
-		switch field {
-		case repositories.TenantChangeOidcClient:
-			s.SetMore(s.Assign("oidc_client", mapped.oidcClient))
-		case repositories.TenantChangeOidcIssuer:
-			s.SetMore(s.Assign("oidc_issuer", mapped.oidcIssuer))
-		case repositories.TenantChangeOidcRoleMapping:
-			s.SetMore(s.Assign("oidc_role_mapping", mapped.oidcRoleMapping))
-		case repositories.TenantChangeOidcRoleClaim:
-			s.SetMore(s.Assign("oidc_role_claim", mapped.oidcRoleClaim))
-		case repositories.TenantChangeOidcRoleClaimFormat:
-			s.SetMore(s.Assign("oidc_role_claim_format", mapped.oidcRoleClaimFormat))
-		case repositories.TenantChangeDisplayName:
-			s.SetMore(s.Assign("display_name", mapped.displayName))
-
-		default:
-			panic(fmt.Errorf("unknown tenant change: %d", field))
-		}
-	}
-
-	s.Returning("xmin")
-	query, args := s.BuildWithFlavor(sqlbuilder.PostgreSQL)
-	logging.Logger.Debugf("query: %s, args: %+v", query, args)
-	row := tx.QueryRowContext(ctx, query, args...)
-
-	var xmin uint32
-
-	err := row.Scan(&xmin)
-	if errors.Is(err, sql.ErrNoRows) {
-		// no row was updated, which means the row was either already deleted or concurrently updated
-		return fmt.Errorf("updating tenant: %w", apiError.ErrApiConcurrentUpdate)
-	}
-
+	// Writing every column is the same as writing the changed ones, because the
+	// version in the condition makes sure nobody else changed the row meanwhile.
+	updatedRows, err := tx.Source[tenantRow]().
+		Where(func(existing tenantRow) bool { return existing.ID == row.ID && existing.Version == row.Version }).
+		ExecuteUpdate(ctx, func(existing tenantRow) tenantRow {
+			return tenantRow{
+				Version:             nextVersion,
+				DisplayName:         row.DisplayName,
+				OidcClient:          row.OidcClient,
+				OidcIssuer:          row.OidcIssuer,
+				OidcRoleClaim:       row.OidcRoleClaim,
+				OidcRoleClaimFormat: row.OidcRoleClaimFormat,
+				OidcRoleMapping:     row.OidcRoleMapping,
+			}
+		})
+	err = requireUpdatedRow(updatedRows, err)
 	if err != nil {
 		return fmt.Errorf("updating tenant: %w", err)
 	}
 
-	tenant.SetVersion(xmin)
+	tenant.SetVersion(nextVersion)
 	tenant.ClearChanges()
 	return nil
 }
@@ -297,13 +165,12 @@ func (r *TenantRepository) Delete(tenant *repositories.Tenant) {
 	r.changeTracker.Add(change.NewEntry(change.Deleted, r.entityType, tenant))
 }
 
-func (r *TenantRepository) ExecuteDelete(ctx context.Context, tx *sql.Tx, tenant *repositories.Tenant) error {
-	s := sqlbuilder.DeleteFrom("tenants")
-	s.Where(s.Equal("id", tenant.GetId()))
+func (r *TenantRepository) ExecuteDelete(ctx context.Context, tx *linq.DB, tenant *repositories.Tenant) error {
+	id := tenant.GetId()
 
-	query, args := s.BuildWithFlavor(sqlbuilder.PostgreSQL)
-	logging.Logger.Debugf("query: %s, args: %+v", query, args)
-	_, err := tx.ExecContext(ctx, query, args...)
+	_, err := tx.Source[tenantRow]().
+		Where(func(row tenantRow) bool { return row.ID == id }).
+		ExecuteDelete(ctx)
 	if err != nil {
 		return fmt.Errorf("deleting tenant: %w", err)
 	}

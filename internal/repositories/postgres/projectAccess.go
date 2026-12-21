@@ -2,67 +2,41 @@ package postgres
 
 import (
 	"context"
-	"database/sql"
-	"errors"
 	"fmt"
 
-	"github.com/google/uuid"
-	"github.com/huandu/go-sqlbuilder"
+	"github.com/The127/golinq/linq"
 	"github.com/the127/dockyard/internal/change"
-	"github.com/the127/dockyard/internal/logging"
 	"github.com/the127/dockyard/internal/repositories"
-	"github.com/the127/dockyard/internal/utils"
-	"github.com/the127/dockyard/internal/utils/apiError"
 )
 
-type postgresProjectAccess struct {
-	postgresBaseModel
-	projectId uuid.UUID
-	userId    uuid.UUID
-	role      string
-}
-
-func mapProjectAccess(pa *repositories.ProjectAccess) *postgresProjectAccess {
-	return &postgresProjectAccess{
-		postgresBaseModel: mapBase(pa.BaseModel),
-		projectId:         pa.GetProjectId(),
-		userId:            pa.GetUserId(),
-		role:              string(pa.GetRole()),
+func newProjectAccessRow(projectAccess *repositories.ProjectAccess) projectAccessRow {
+	return projectAccessRow{
+		ID:        projectAccess.GetId(),
+		CreatedAt: projectAccess.GetCreatedAt(),
+		UpdatedAt: projectAccess.GetUpdatedAt(),
+		Version:   versionOf(projectAccess.BaseModel),
+		ProjectID: projectAccess.GetProjectId(),
+		UserID:    projectAccess.GetUserId(),
+		Role:      string(projectAccess.GetRole()),
 	}
 }
 
-func (pa *postgresProjectAccess) Map() *repositories.ProjectAccess {
+func (row projectAccessRow) toProjectAccess() *repositories.ProjectAccess {
 	return repositories.NewProjectAccessFromDB(
-		pa.projectId,
-		pa.userId,
-		repositories.ProjectAccessRole(pa.role),
-		pa.MapBase(),
+		row.ProjectID,
+		row.UserID,
+		repositories.ProjectAccessRole(row.Role),
+		repositories.NewBaseModelFromDB(row.ID, row.CreatedAt, row.UpdatedAt, row.Version),
 	)
 }
 
-func (pa *postgresProjectAccess) scan(row RowScanner, totalCount *int) error {
-	ptrs := []any{
-		&pa.id,
-		&pa.createdAt,
-		&pa.updatedAt,
-		&pa.xmin,
-		&pa.projectId,
-		&pa.userId,
-		&pa.role,
-	}
-	if totalCount != nil {
-		ptrs = append(ptrs, totalCount)
-	}
-	return row.Scan(ptrs...)
-}
-
 type ProjectAccessRepository struct {
-	db            *sql.DB
+	db            *linq.DB
 	changeTracker *change.Tracker
 	entityType    int
 }
 
-func NewPostgresProjectAccessRepository(db *sql.DB, changeTracker *change.Tracker, entityType int) *ProjectAccessRepository {
+func NewPostgresProjectAccessRepository(db *linq.DB, changeTracker *change.Tracker, entityType int) *ProjectAccessRepository {
 	return &ProjectAccessRepository{
 		db:            db,
 		changeTracker: changeTracker,
@@ -70,113 +44,63 @@ func NewPostgresProjectAccessRepository(db *sql.DB, changeTracker *change.Tracke
 	}
 }
 
-func (r *ProjectAccessRepository) selectQuery(filter *repositories.ProjectAccessFilter) *sqlbuilder.SelectBuilder {
-	s := sqlbuilder.Select(
-		"project_accesses.id",
-		"project_accesses.created_at",
-		"project_accesses.updated_at",
-		"project_accesses.xmin",
-		"project_accesses.project_id",
-		"project_accesses.user_id",
-		"project_accesses.role",
-	).From("project_accesses")
+func (r *ProjectAccessRepository) query(filter *repositories.ProjectAccessFilter) linq.Query[projectAccessRow] {
+	query := r.db.Source[projectAccessRow]()
 
 	if filter.HasId() {
-		s.Where(s.Equal("project_accesses.id", filter.GetId()))
+		id := filter.GetId()
+		query = query.Where(func(row projectAccessRow) bool { return row.ID == id })
 	}
 
 	if filter.HasProjectId() {
-		s.Where(s.Equal("project_accesses.project_id", filter.GetProjectId()))
+		projectID := filter.GetProjectId()
+		query = query.Where(func(row projectAccessRow) bool { return row.ProjectID == projectID })
 	}
 
-	return s
+	if filter.HasUserId() {
+		userID := filter.GetUserId()
+		query = query.Where(func(row projectAccessRow) bool { return row.UserID == userID })
+	}
+
+	return query
 }
 
 func (r *ProjectAccessRepository) First(ctx context.Context, filter *repositories.ProjectAccessFilter) (*repositories.ProjectAccess, error) {
-	s := r.selectQuery(filter)
-	s.Limit(1)
-
-	query, args := s.BuildWithFlavor(sqlbuilder.PostgreSQL)
-	logging.Logger.Debugf("query: %s, args: %+v", query, args)
-	row := r.db.QueryRowContext(ctx, query, args...)
-
-	projectAccess := &postgresProjectAccess{}
-	err := projectAccess.scan(row, nil)
-	switch {
-	case errors.Is(err, sql.ErrNoRows):
-		return nil, nil
-	case err != nil:
-		return nil, fmt.Errorf("scanning row: %w", err)
+	row, err := firstOrNil(r.query(filter).First(ctx))
+	if err != nil || row == nil {
+		return nil, err
 	}
 
-	return projectAccess.Map(), nil
+	return row.toProjectAccess(), nil
 }
 
 func (r *ProjectAccessRepository) List(ctx context.Context, filter *repositories.ProjectAccessFilter) ([]*repositories.ProjectAccess, int, error) {
-	s := r.selectQuery(filter)
-	s.SelectMore("count(*) over() as total_count")
-
-	query, args := s.BuildWithFlavor(sqlbuilder.PostgreSQL)
-	logging.Logger.Debugf("query: %s, args: %+v", query, args)
-	rows, err := r.db.QueryContext(ctx, query, args...)
+	rows, err := r.query(filter).ToList(ctx)
 	if err != nil {
 		return nil, 0, fmt.Errorf("querying db: %w", err)
 	}
-	defer utils.PanicOnError(rows.Close, "closing rows")
 
 	var projectAccesses []*repositories.ProjectAccess
-	var totalCount int
-	for rows.Next() {
-		projectAccess := &postgresProjectAccess{}
-		err := projectAccess.scan(rows, &totalCount)
-		if err != nil {
-			return nil, 0, fmt.Errorf("scanning row: %w", err)
-		}
-		projectAccesses = append(projectAccesses, projectAccess.Map())
+	for _, row := range rows {
+		projectAccesses = append(projectAccesses, row.toProjectAccess())
 	}
 
-	return projectAccesses, totalCount, nil
+	return projectAccesses, len(rows), nil
 }
 
 func (r *ProjectAccessRepository) Insert(projectAccess *repositories.ProjectAccess) {
 	r.changeTracker.Add(change.NewEntry(change.Added, r.entityType, projectAccess))
 }
 
-func (r *ProjectAccessRepository) ExecuteInsert(ctx context.Context, tx *sql.Tx, projectAccess *repositories.ProjectAccess) error {
-	mapped := mapProjectAccess(projectAccess)
+func (r *ProjectAccessRepository) ExecuteInsert(ctx context.Context, tx *linq.DB, projectAccess *repositories.ProjectAccess) error {
+	row := newProjectAccessRow(projectAccess)
 
-	s := sqlbuilder.InsertInto("project_accesses").
-		Cols(
-			"id",
-			"created_at",
-			"updated_at",
-			"project_id",
-			"user_id",
-			"role",
-		).
-		Values(
-			mapped.id,
-			mapped.createdAt,
-			mapped.updatedAt,
-			mapped.projectId,
-			mapped.userId,
-			mapped.role,
-		)
-
-	s.Returning("xmin")
-
-	query, args := s.BuildWithFlavor(sqlbuilder.PostgreSQL)
-	logging.Logger.Debugf("query: %s, args: %+v", query, args)
-	row := tx.QueryRowContext(ctx, query, args...)
-
-	var xmin uint32
-
-	err := row.Scan(&xmin)
+	err := insertRow(ctx, tx, &row)
 	if err != nil {
 		return fmt.Errorf("inserting project access: %w", err)
 	}
 
-	projectAccess.SetVersion(xmin)
+	projectAccess.SetVersion(row.Version)
 	projectAccess.ClearChanges()
 	return nil
 }
@@ -185,44 +109,28 @@ func (r *ProjectAccessRepository) Update(projectAccess *repositories.ProjectAcce
 	r.changeTracker.Add(change.NewEntry(change.Updated, r.entityType, projectAccess))
 }
 
-func (r *ProjectAccessRepository) ExecuteUpdate(ctx context.Context, tx *sql.Tx, projectAccess *repositories.ProjectAccess) error {
+func (r *ProjectAccessRepository) ExecuteUpdate(ctx context.Context, tx *linq.DB, projectAccess *repositories.ProjectAccess) error {
 	if !projectAccess.HasChanges() {
 		return nil
 	}
 
-	mapped := mapProjectAccess(projectAccess)
+	row := newProjectAccessRow(projectAccess)
+	nextVersion := row.Version + 1
 
-	s := sqlbuilder.Update("project_accesses")
-	s.Where(s.Equal("id", projectAccess.GetId()))
-	s.Where(s.Equal("xmin", projectAccess.GetVersion()))
-
-	for _, field := range projectAccess.GetChanges() {
-		switch field {
-		case repositories.ProjectAccessChangeRole:
-			s.SetMore(s.Assign("role", mapped.role))
-		default:
-			panic(fmt.Errorf("unknown project access change: %d", field))
-		}
-	}
-
-	s.Returning("xmin")
-	query, args := s.BuildWithFlavor(sqlbuilder.PostgreSQL)
-	logging.Logger.Debugf("query: %s, args: %+v", query, args)
-	row := tx.QueryRowContext(ctx, query, args...)
-
-	var xmin uint32
-
-	err := row.Scan(&xmin)
-	if errors.Is(err, sql.ErrNoRows) {
-		// no row was updated, which means the row was either already deleted or concurrently updated
-		return fmt.Errorf("updating project access: %w", apiError.ErrApiConcurrentUpdate)
-	}
-
+	updatedRows, err := tx.Source[projectAccessRow]().
+		Where(func(existing projectAccessRow) bool { return existing.ID == row.ID && existing.Version == row.Version }).
+		ExecuteUpdate(ctx, func(existing projectAccessRow) projectAccessRow {
+			return projectAccessRow{
+				Version: nextVersion,
+				Role:    row.Role,
+			}
+		})
+	err = requireUpdatedRow(updatedRows, err)
 	if err != nil {
 		return fmt.Errorf("updating project access: %w", err)
 	}
 
-	projectAccess.SetVersion(xmin)
+	projectAccess.SetVersion(nextVersion)
 	projectAccess.ClearChanges()
 	return nil
 }
@@ -231,13 +139,12 @@ func (r *ProjectAccessRepository) Delete(projectAccess *repositories.ProjectAcce
 	r.changeTracker.Add(change.NewEntry(change.Deleted, r.entityType, projectAccess))
 }
 
-func (r *ProjectAccessRepository) ExecuteDelete(ctx context.Context, tx *sql.Tx, projectAccess *repositories.ProjectAccess) error {
-	s := sqlbuilder.DeleteFrom("project_accesses")
-	s.Where(s.Equal("id", projectAccess.GetId()))
+func (r *ProjectAccessRepository) ExecuteDelete(ctx context.Context, tx *linq.DB, projectAccess *repositories.ProjectAccess) error {
+	id := projectAccess.GetId()
 
-	query, args := s.BuildWithFlavor(sqlbuilder.PostgreSQL)
-	logging.Logger.Debugf("query: %s, args: %+v", query, args)
-	_, err := tx.ExecContext(ctx, query, args...)
+	_, err := tx.Source[projectAccessRow]().
+		Where(func(row projectAccessRow) bool { return row.ID == id }).
+		ExecuteDelete(ctx)
 	if err != nil {
 		return fmt.Errorf("deleting project access: %w", err)
 	}

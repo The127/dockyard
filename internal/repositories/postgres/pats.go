@@ -2,67 +2,42 @@ package postgres
 
 import (
 	"context"
-	"database/sql"
-	"errors"
 	"fmt"
 
-	"github.com/google/uuid"
-	"github.com/huandu/go-sqlbuilder"
+	"github.com/The127/golinq/linq"
 	"github.com/the127/dockyard/internal/change"
-	"github.com/the127/dockyard/internal/logging"
 	"github.com/the127/dockyard/internal/repositories"
-	"github.com/the127/dockyard/internal/utils"
 	"github.com/the127/dockyard/internal/utils/apiError"
 )
 
-type postgresPat struct {
-	postgresBaseModel
-	userId       uuid.UUID
-	displayName  string
-	hashedSecret []byte
-}
-
-func mapPat(p *repositories.Pat) *postgresPat {
-	return &postgresPat{
-		postgresBaseModel: mapBase(p.BaseModel),
-		userId:            p.GetUserId(),
-		displayName:       p.GetDisplayName(),
-		hashedSecret:      p.GetHashedSecret(),
+func newPatRow(pat *repositories.Pat) patRow {
+	return patRow{
+		ID:           pat.GetId(),
+		CreatedAt:    pat.GetCreatedAt(),
+		UpdatedAt:    pat.GetUpdatedAt(),
+		Version:      versionOf(pat.BaseModel),
+		UserID:       pat.GetUserId(),
+		DisplayName:  pat.GetDisplayName(),
+		HashedSecret: pat.GetHashedSecret(),
 	}
 }
 
-func (p *postgresPat) Map() *repositories.Pat {
+func (row patRow) toPat() *repositories.Pat {
 	return repositories.NewPatFromDB(
-		p.userId,
-		p.displayName,
-		p.hashedSecret,
-		p.MapBase(),
+		row.UserID,
+		row.DisplayName,
+		row.HashedSecret,
+		repositories.NewBaseModelFromDB(row.ID, row.CreatedAt, row.UpdatedAt, row.Version),
 	)
 }
 
-func (p *postgresPat) scan(row RowScanner, totalCount *int) error {
-	ptrs := []any{
-		&p.id,
-		&p.createdAt,
-		&p.updatedAt,
-		&p.xmin,
-		&p.userId,
-		&p.displayName,
-		&p.hashedSecret,
-	}
-	if totalCount != nil {
-		ptrs = append(ptrs, totalCount)
-	}
-	return row.Scan(ptrs...)
-}
-
 type PatRepository struct {
-	db            *sql.DB
+	db            *linq.DB
 	changeTracker *change.Tracker
 	entityType    int
 }
 
-func NewPostgresPatRepository(db *sql.DB, changeTracker *change.Tracker, entityType int) *PatRepository {
+func NewPostgresPatRepository(db *linq.DB, changeTracker *change.Tracker, entityType int) *PatRepository {
 	return &PatRepository{
 		db:            db,
 		changeTracker: changeTracker,
@@ -70,124 +45,64 @@ func NewPostgresPatRepository(db *sql.DB, changeTracker *change.Tracker, entityT
 	}
 }
 
-func (r *PatRepository) selectQuery(filter *repositories.PatFilter) *sqlbuilder.SelectBuilder {
-	s := sqlbuilder.Select(
-		"pats.id",
-		"pats.created_at",
-		"pats.updated_at",
-		"pats.xmin",
-		"pats.user_id",
-		"pats.display_name",
-		"pats.hashed_secret",
-	).From("pats")
+func (r *PatRepository) query(filter *repositories.PatFilter) linq.Query[patRow] {
+	query := r.db.Source[patRow]()
 
 	if filter.HasId() {
-		s.Where(s.Equal("pats.id", filter.GetId()))
+		id := filter.GetId()
+		query = query.Where(func(row patRow) bool { return row.ID == id })
 	}
 
 	if filter.HasUserId() {
-		s.Where(s.Equal("pats.user_id", filter.GetUserId()))
+		userID := filter.GetUserId()
+		query = query.Where(func(row patRow) bool { return row.UserID == userID })
 	}
 
-	return s
+	return query
 }
 
 func (r *PatRepository) First(ctx context.Context, filter *repositories.PatFilter) (*repositories.Pat, error) {
-	s := r.selectQuery(filter)
-	s.Limit(1)
-
-	query, args := s.BuildWithFlavor(sqlbuilder.PostgreSQL)
-	logging.Logger.Debugf("query: %s, args: %+v", query, args)
-	row := r.db.QueryRowContext(ctx, query, args...)
-
-	pat := &postgresPat{}
-	err := pat.scan(row, nil)
-	switch {
-	case errors.Is(err, sql.ErrNoRows):
-		return nil, nil
-	case err != nil:
-		return nil, fmt.Errorf("scanning row: %w", err)
+	row, err := firstOrNil(r.query(filter).First(ctx))
+	if err != nil || row == nil {
+		return nil, err
 	}
 
-	return pat.Map(), nil
+	return row.toPat(), nil
 }
 
 func (r *PatRepository) Single(ctx context.Context, filter *repositories.PatFilter) (*repositories.Pat, error) {
 	result, err := r.First(ctx, filter)
-	if err != nil {
-		return nil, err
-	}
-	if result == nil {
-		return nil, apiError.ErrApiPatNotFound
-	}
-	return result, nil
+	return singleOrError(result, err, apiError.ErrApiPatNotFound)
 }
 
 func (r *PatRepository) List(ctx context.Context, filter *repositories.PatFilter) ([]*repositories.Pat, int, error) {
-	s := r.selectQuery(filter)
-	s.SelectMore("count(*) over() as total_count")
-
-	query, args := s.BuildWithFlavor(sqlbuilder.PostgreSQL)
-	logging.Logger.Debugf("query: %s, args: %+v", query, args)
-	rows, err := r.db.QueryContext(ctx, query, args...)
+	rows, err := r.query(filter).ToList(ctx)
 	if err != nil {
 		return nil, 0, fmt.Errorf("querying db: %w", err)
 	}
-	defer utils.PanicOnError(rows.Close, "closing rows")
 
 	var pats []*repositories.Pat
-	var totalCount int
-	for rows.Next() {
-		pat := &postgresPat{}
-		err := pat.scan(rows, &totalCount)
-		if err != nil {
-			return nil, 0, fmt.Errorf("scanning row: %w", err)
-		}
-		pats = append(pats, pat.Map())
+	for _, row := range rows {
+		pats = append(pats, row.toPat())
 	}
 
-	return pats, totalCount, nil
+	return pats, len(rows), nil
 }
 
 func (r *PatRepository) Insert(pat *repositories.Pat) {
 	r.changeTracker.Add(change.NewEntry(change.Added, r.entityType, pat))
 }
 
-func (r *PatRepository) ExecuteInsert(ctx context.Context, tx *sql.Tx, pat *repositories.Pat) error {
-	mapped := mapPat(pat)
+func (r *PatRepository) ExecuteInsert(ctx context.Context, tx *linq.DB, pat *repositories.Pat) error {
+	row := newPatRow(pat)
 
-	s := sqlbuilder.InsertInto("pats").
-		Cols(
-			"id",
-			"created_at",
-			"updated_at",
-			"user_id",
-			"display_name",
-			"hashed_secret",
-		).
-		Values(
-			mapped.id,
-			mapped.createdAt,
-			mapped.updatedAt,
-			mapped.userId,
-			mapped.displayName,
-			mapped.hashedSecret,
-		)
-
-	s.Returning("xmin")
-
-	query, args := s.BuildWithFlavor(sqlbuilder.PostgreSQL)
-	logging.Logger.Debugf("query: %s, args: %+v", query, args)
-	row := tx.QueryRowContext(ctx, query, args...)
-
-	var xmin uint32
-
-	err := row.Scan(&xmin)
+	err := insertRow(ctx, tx, &row)
 	if err != nil {
 		return fmt.Errorf("inserting pat: %w", err)
 	}
 
-	pat.SetVersion(xmin)
+	pat.SetVersion(row.Version)
+	pat.ClearChanges()
 	return nil
 }
 
@@ -195,44 +110,28 @@ func (r *PatRepository) Update(pat *repositories.Pat) {
 	r.changeTracker.Add(change.NewEntry(change.Updated, r.entityType, pat))
 }
 
-func (r *PatRepository) ExecuteUpdate(ctx context.Context, tx *sql.Tx, pat *repositories.Pat) error {
+func (r *PatRepository) ExecuteUpdate(ctx context.Context, tx *linq.DB, pat *repositories.Pat) error {
 	if !pat.HasChanges() {
 		return nil
 	}
 
-	mapped := mapPat(pat)
+	row := newPatRow(pat)
+	nextVersion := row.Version + 1
 
-	s := sqlbuilder.Update("pats")
-	s.Where(s.Equal("id", pat.GetId()))
-	s.Where(s.Equal("xmin", pat.GetVersion()))
-
-	for _, field := range pat.GetChanges() {
-		switch field {
-		case repositories.PatChangeDisplayName:
-			s.SetMore(s.Assign("display_name", mapped.displayName))
-		default:
-			panic(fmt.Errorf("unknown pat change: %d", field))
-		}
-	}
-
-	s.Returning("xmin")
-	query, args := s.BuildWithFlavor(sqlbuilder.PostgreSQL)
-	logging.Logger.Debugf("query: %s, args: %+v", query, args)
-	row := tx.QueryRowContext(ctx, query, args...)
-
-	var xmin uint32
-
-	err := row.Scan(&xmin)
-	if errors.Is(err, sql.ErrNoRows) {
-		// no row was updated, which means the row was either already deleted or concurrently updated
-		return fmt.Errorf("updating pat: %w", apiError.ErrApiConcurrentUpdate)
-	}
-
+	updatedRows, err := tx.Source[patRow]().
+		Where(func(existing patRow) bool { return existing.ID == row.ID && existing.Version == row.Version }).
+		ExecuteUpdate(ctx, func(existing patRow) patRow {
+			return patRow{
+				Version:     nextVersion,
+				DisplayName: row.DisplayName,
+			}
+		})
+	err = requireUpdatedRow(updatedRows, err)
 	if err != nil {
 		return fmt.Errorf("updating pat: %w", err)
 	}
 
-	pat.SetVersion(xmin)
+	pat.SetVersion(nextVersion)
 	pat.ClearChanges()
 	return nil
 }
@@ -241,13 +140,12 @@ func (r *PatRepository) Delete(pat *repositories.Pat) {
 	r.changeTracker.Add(change.NewEntry(change.Deleted, r.entityType, pat))
 }
 
-func (r *PatRepository) ExecuteDelete(ctx context.Context, tx *sql.Tx, pat *repositories.Pat) error {
-	s := sqlbuilder.DeleteFrom("pats")
-	s.Where(s.Equal("id", pat.GetId()))
+func (r *PatRepository) ExecuteDelete(ctx context.Context, tx *linq.DB, pat *repositories.Pat) error {
+	id := pat.GetId()
 
-	query, args := s.BuildWithFlavor(sqlbuilder.PostgreSQL)
-	logging.Logger.Debugf("query: %s, args: %+v", query, args)
-	_, err := tx.ExecContext(ctx, query, args...)
+	_, err := tx.Source[patRow]().
+		Where(func(row patRow) bool { return row.ID == id }).
+		ExecuteDelete(ctx)
 	if err != nil {
 		return fmt.Errorf("deleting pat: %w", err)
 	}

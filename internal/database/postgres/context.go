@@ -2,18 +2,18 @@ package postgres
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
+
+	"github.com/The127/golinq/linq"
 
 	"github.com/the127/dockyard/internal/change"
 	db "github.com/the127/dockyard/internal/database"
 	"github.com/the127/dockyard/internal/repositories"
 	"github.com/the127/dockyard/internal/repositories/postgres"
-	"github.com/the127/dockyard/internal/utils"
 )
 
 type Context struct {
-	db            *sql.DB
+	db            *linq.DB
 	changeTracker *change.Tracker
 
 	tenants          *postgres.TenantRepository
@@ -30,7 +30,7 @@ type Context struct {
 	files            *postgres.FileRepository
 }
 
-func newContext(db *sql.DB) *Context {
+func newContext(db *linq.DB) *Context {
 	return &Context{
 		db:            db,
 		changeTracker: change.NewTracker(),
@@ -134,32 +134,26 @@ func (c *Context) Files() repositories.FileRepository {
 }
 
 func (c *Context) SaveChanges(ctx context.Context) error {
-	tx, err := c.db.BeginTx(ctx, &sql.TxOptions{
-		Isolation: 0,
-		ReadOnly:  false,
+	changes := c.changeTracker.GetChanges()
+
+	err := c.db.Transaction(ctx, func(ctx context.Context, tx *linq.DB) error {
+		for _, changeEntry := range changes {
+			err := c.applyChange(ctx, tx, changeEntry)
+			if err != nil {
+				return fmt.Errorf("failed to apply change: %w", err)
+			}
+		}
+
+		return nil
 	})
 	if err != nil {
-		return fmt.Errorf("failed to begin transaction: %w", err)
-	}
-	defer utils.IgnoreError(tx.Rollback)
-
-	changes := c.changeTracker.GetChanges()
-	for _, changeEntry := range changes {
-		err := c.applyChange(ctx, tx, changeEntry)
-		if err != nil {
-			return fmt.Errorf("failed to apply change: %w", err)
-		}
-	}
-
-	err = tx.Commit()
-	if err != nil {
-		return fmt.Errorf("failed to commit transaction: %w", err)
+		return fmt.Errorf("failed to save changes: %w", err)
 	}
 
 	return nil
 }
 
-func (c *Context) applyChange(ctx context.Context, tx *sql.Tx, entry *change.Entry) error {
+func (c *Context) applyChange(ctx context.Context, tx *linq.DB, entry *change.Entry) error {
 	switch entry.GetItemType() {
 	case db.TenantType:
 		return c.applyTenantChange(ctx, tx, entry)
@@ -202,7 +196,7 @@ func (c *Context) applyChange(ctx context.Context, tx *sql.Tx, entry *change.Ent
 	}
 }
 
-func (c *Context) applyTenantChange(ctx context.Context, tx *sql.Tx, entry *change.Entry) error {
+func (c *Context) applyTenantChange(ctx context.Context, tx *linq.DB, entry *change.Entry) error {
 	switch entry.GetChangeType() {
 	case change.Added:
 		return c.tenants.ExecuteInsert(ctx, tx, entry.GetItem().(*repositories.Tenant))
@@ -218,7 +212,7 @@ func (c *Context) applyTenantChange(ctx context.Context, tx *sql.Tx, entry *chan
 	}
 }
 
-func (c *Context) applyProjectChange(ctx context.Context, tx *sql.Tx, entry *change.Entry) error {
+func (c *Context) applyProjectChange(ctx context.Context, tx *linq.DB, entry *change.Entry) error {
 	switch entry.GetChangeType() {
 	case change.Added:
 		return c.projects.ExecuteInsert(ctx, tx, entry.GetItem().(*repositories.Project))
@@ -234,7 +228,7 @@ func (c *Context) applyProjectChange(ctx context.Context, tx *sql.Tx, entry *cha
 	}
 }
 
-func (c *Context) applyProjectAccessChange(ctx context.Context, tx *sql.Tx, entry *change.Entry) error {
+func (c *Context) applyProjectAccessChange(ctx context.Context, tx *linq.DB, entry *change.Entry) error {
 	switch entry.GetChangeType() {
 	case change.Added:
 		return c.projectAccess.ExecuteInsert(ctx, tx, entry.GetItem().(*repositories.ProjectAccess))
@@ -250,7 +244,7 @@ func (c *Context) applyProjectAccessChange(ctx context.Context, tx *sql.Tx, entr
 	}
 }
 
-func (c *Context) applyUserChange(ctx context.Context, tx *sql.Tx, entry *change.Entry) error {
+func (c *Context) applyUserChange(ctx context.Context, tx *linq.DB, entry *change.Entry) error {
 	switch entry.GetChangeType() {
 	case change.Added:
 		return c.users.ExecuteInsert(ctx, tx, entry.GetItem().(*repositories.User))
@@ -266,7 +260,7 @@ func (c *Context) applyUserChange(ctx context.Context, tx *sql.Tx, entry *change
 	}
 }
 
-func (c *Context) applyPatChange(ctx context.Context, tx *sql.Tx, entry *change.Entry) error {
+func (c *Context) applyPatChange(ctx context.Context, tx *linq.DB, entry *change.Entry) error {
 	switch entry.GetChangeType() {
 	case change.Added:
 		return c.pats.ExecuteInsert(ctx, tx, entry.GetItem().(*repositories.Pat))
@@ -282,7 +276,7 @@ func (c *Context) applyPatChange(ctx context.Context, tx *sql.Tx, entry *change.
 	}
 }
 
-func (c *Context) applyRepositoryChange(ctx context.Context, tx *sql.Tx, entry *change.Entry) error {
+func (c *Context) applyRepositoryChange(ctx context.Context, tx *linq.DB, entry *change.Entry) error {
 	switch entry.GetChangeType() {
 	case change.Added:
 		return c.repos.ExecuteInsert(ctx, tx, entry.GetItem().(*repositories.Repository))
@@ -298,7 +292,7 @@ func (c *Context) applyRepositoryChange(ctx context.Context, tx *sql.Tx, entry *
 	}
 }
 
-func (c *Context) applyRepositoryAccessChange(ctx context.Context, tx *sql.Tx, entry *change.Entry) error {
+func (c *Context) applyRepositoryAccessChange(ctx context.Context, tx *linq.DB, entry *change.Entry) error {
 	switch entry.GetChangeType() {
 	case change.Added:
 		return c.repositoryAccess.ExecuteInsert(ctx, tx, entry.GetItem().(*repositories.RepositoryAccess))
@@ -314,7 +308,7 @@ func (c *Context) applyRepositoryAccessChange(ctx context.Context, tx *sql.Tx, e
 	}
 }
 
-func (c *Context) applyManifestChange(ctx context.Context, tx *sql.Tx, entry *change.Entry) error {
+func (c *Context) applyManifestChange(ctx context.Context, tx *linq.DB, entry *change.Entry) error {
 	switch entry.GetChangeType() {
 	case change.Added:
 		return c.manifest.ExecuteInsert(ctx, tx, entry.GetItem().(*repositories.Manifest))
@@ -327,7 +321,7 @@ func (c *Context) applyManifestChange(ctx context.Context, tx *sql.Tx, entry *ch
 	}
 }
 
-func (c *Context) applyTagChange(ctx context.Context, tx *sql.Tx, entry *change.Entry) error {
+func (c *Context) applyTagChange(ctx context.Context, tx *linq.DB, entry *change.Entry) error {
 	switch entry.GetChangeType() {
 	case change.Added:
 		return c.tags.ExecuteInsert(ctx, tx, entry.GetItem().(*repositories.Tag))
@@ -340,7 +334,7 @@ func (c *Context) applyTagChange(ctx context.Context, tx *sql.Tx, entry *change.
 	}
 }
 
-func (c *Context) applyBlobChange(ctx context.Context, tx *sql.Tx, entry *change.Entry) error {
+func (c *Context) applyBlobChange(ctx context.Context, tx *linq.DB, entry *change.Entry) error {
 	switch entry.GetChangeType() {
 	case change.Added:
 		return c.blobs.ExecuteInsert(ctx, tx, entry.GetItem().(*repositories.Blob))
@@ -353,7 +347,7 @@ func (c *Context) applyBlobChange(ctx context.Context, tx *sql.Tx, entry *change
 	}
 }
 
-func (c *Context) applyRepositoryBlobChange(ctx context.Context, tx *sql.Tx, entry *change.Entry) error {
+func (c *Context) applyRepositoryBlobChange(ctx context.Context, tx *linq.DB, entry *change.Entry) error {
 	switch entry.GetChangeType() {
 	case change.Added:
 		return c.repositoryBlobs.ExecuteInsert(ctx, tx, entry.GetItem().(*repositories.RepositoryBlob))
@@ -366,7 +360,7 @@ func (c *Context) applyRepositoryBlobChange(ctx context.Context, tx *sql.Tx, ent
 	}
 }
 
-func (c *Context) applyFileChange(ctx context.Context, tx *sql.Tx, entry *change.Entry) error {
+func (c *Context) applyFileChange(ctx context.Context, tx *linq.DB, entry *change.Entry) error {
 	switch entry.GetChangeType() {
 	case change.Added:
 		return c.files.ExecuteInsert(ctx, tx, entry.GetItem().(*repositories.File))

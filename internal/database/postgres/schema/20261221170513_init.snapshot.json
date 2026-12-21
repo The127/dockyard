@@ -1,0 +1,788 @@
+{
+  "tables": [
+    {
+      "name": "blobs",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid"
+        },
+        {
+          "name": "created_at",
+          "type": "time"
+        },
+        {
+          "name": "updated_at",
+          "type": "time"
+        },
+        {
+          "name": "version",
+          "type": "int"
+        },
+        {
+          "name": "digest",
+          "type": "string"
+        },
+        {
+          "name": "size",
+          "type": "bigint"
+        }
+      ],
+      "primaryKey": [
+        "id"
+      ],
+      "indexes": [
+        {
+          "name": "ix_blobs_digest",
+          "columns": [
+            "digest"
+          ],
+          "unique": true
+        }
+      ]
+    },
+    {
+      "name": "files",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid"
+        },
+        {
+          "name": "created_at",
+          "type": "time"
+        },
+        {
+          "name": "updated_at",
+          "type": "time"
+        },
+        {
+          "name": "version",
+          "type": "int"
+        },
+        {
+          "name": "digest",
+          "type": "string"
+        },
+        {
+          "name": "content_type",
+          "type": "string"
+        },
+        {
+          "name": "data",
+          "type": "bytes"
+        },
+        {
+          "name": "size",
+          "type": "bigint"
+        }
+      ],
+      "primaryKey": [
+        "id"
+      ]
+    },
+    {
+      "name": "manifests",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid"
+        },
+        {
+          "name": "created_at",
+          "type": "time"
+        },
+        {
+          "name": "updated_at",
+          "type": "time"
+        },
+        {
+          "name": "version",
+          "type": "int"
+        },
+        {
+          "name": "repository_id",
+          "type": "uuid"
+        },
+        {
+          "name": "blob_id",
+          "type": "uuid"
+        },
+        {
+          "name": "digest",
+          "type": "string"
+        },
+        {
+          "name": "media_type",
+          "type": "string"
+        }
+      ],
+      "primaryKey": [
+        "id"
+      ],
+      "indexes": [
+        {
+          "name": "ix_manifests_blob_id",
+          "columns": [
+            "blob_id"
+          ]
+        },
+        {
+          "name": "ix_manifests_repository_id_digest",
+          "columns": [
+            "repository_id",
+            "digest"
+          ],
+          "unique": true
+        }
+      ],
+      "foreignKeys": [
+        {
+          "name": "fk_manifests_blob_id_blobs",
+          "columns": [
+            "blob_id"
+          ],
+          "refTable": "blobs",
+          "refColumns": [
+            "id"
+          ]
+        },
+        {
+          "name": "fk_manifests_repository_id_repositories",
+          "columns": [
+            "repository_id"
+          ],
+          "refTable": "repositories",
+          "refColumns": [
+            "id"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "pats",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid"
+        },
+        {
+          "name": "created_at",
+          "type": "time"
+        },
+        {
+          "name": "updated_at",
+          "type": "time"
+        },
+        {
+          "name": "version",
+          "type": "int"
+        },
+        {
+          "name": "user_id",
+          "type": "uuid"
+        },
+        {
+          "name": "display_name",
+          "type": "string"
+        },
+        {
+          "name": "hashed_secret",
+          "type": "bytes"
+        }
+      ],
+      "primaryKey": [
+        "id"
+      ],
+      "indexes": [
+        {
+          "name": "ix_pats_user_id",
+          "columns": [
+            "user_id"
+          ]
+        }
+      ],
+      "foreignKeys": [
+        {
+          "name": "fk_pats_user_id_users",
+          "columns": [
+            "user_id"
+          ],
+          "refTable": "users",
+          "refColumns": [
+            "id"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "project_accesses",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid"
+        },
+        {
+          "name": "created_at",
+          "type": "time"
+        },
+        {
+          "name": "updated_at",
+          "type": "time"
+        },
+        {
+          "name": "version",
+          "type": "int"
+        },
+        {
+          "name": "project_id",
+          "type": "uuid"
+        },
+        {
+          "name": "user_id",
+          "type": "uuid"
+        },
+        {
+          "name": "role",
+          "type": "string"
+        }
+      ],
+      "primaryKey": [
+        "id"
+      ],
+      "indexes": [
+        {
+          "name": "ix_project_accesses_project_id_user_id",
+          "columns": [
+            "project_id",
+            "user_id"
+          ],
+          "unique": true
+        },
+        {
+          "name": "ix_project_accesses_user_id",
+          "columns": [
+            "user_id"
+          ]
+        }
+      ],
+      "foreignKeys": [
+        {
+          "name": "fk_project_accesses_project_id_projects",
+          "columns": [
+            "project_id"
+          ],
+          "refTable": "projects",
+          "refColumns": [
+            "id"
+          ]
+        },
+        {
+          "name": "fk_project_accesses_user_id_users",
+          "columns": [
+            "user_id"
+          ],
+          "refTable": "users",
+          "refColumns": [
+            "id"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "projects",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid"
+        },
+        {
+          "name": "created_at",
+          "type": "time"
+        },
+        {
+          "name": "updated_at",
+          "type": "time"
+        },
+        {
+          "name": "version",
+          "type": "int"
+        },
+        {
+          "name": "tenant_id",
+          "type": "uuid"
+        },
+        {
+          "name": "slug",
+          "type": "string"
+        },
+        {
+          "name": "display_name",
+          "type": "string"
+        },
+        {
+          "name": "description",
+          "type": "string",
+          "nullable": true
+        }
+      ],
+      "primaryKey": [
+        "id"
+      ],
+      "indexes": [
+        {
+          "name": "ix_projects_tenant_id_slug",
+          "columns": [
+            "tenant_id",
+            "slug"
+          ],
+          "unique": true
+        }
+      ],
+      "foreignKeys": [
+        {
+          "name": "fk_projects_tenant_id_tenants",
+          "columns": [
+            "tenant_id"
+          ],
+          "refTable": "tenants",
+          "refColumns": [
+            "id"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "repositories",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid"
+        },
+        {
+          "name": "created_at",
+          "type": "time"
+        },
+        {
+          "name": "updated_at",
+          "type": "time"
+        },
+        {
+          "name": "version",
+          "type": "int"
+        },
+        {
+          "name": "project_id",
+          "type": "uuid"
+        },
+        {
+          "name": "slug",
+          "type": "string"
+        },
+        {
+          "name": "display_name",
+          "type": "string"
+        },
+        {
+          "name": "description",
+          "type": "string",
+          "nullable": true
+        },
+        {
+          "name": "readme_file_id",
+          "type": "uuid",
+          "nullable": true
+        },
+        {
+          "name": "is_public",
+          "type": "bool"
+        }
+      ],
+      "primaryKey": [
+        "id"
+      ],
+      "indexes": [
+        {
+          "name": "ix_repositories_project_id_slug",
+          "columns": [
+            "project_id",
+            "slug"
+          ],
+          "unique": true
+        },
+        {
+          "name": "ix_repositories_readme_file_id",
+          "columns": [
+            "readme_file_id"
+          ]
+        }
+      ],
+      "foreignKeys": [
+        {
+          "name": "fk_repositories_project_id_projects",
+          "columns": [
+            "project_id"
+          ],
+          "refTable": "projects",
+          "refColumns": [
+            "id"
+          ]
+        },
+        {
+          "name": "fk_repositories_readme_file_id_files",
+          "columns": [
+            "readme_file_id"
+          ],
+          "refTable": "files",
+          "refColumns": [
+            "id"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "repository_accesses",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid"
+        },
+        {
+          "name": "created_at",
+          "type": "time"
+        },
+        {
+          "name": "updated_at",
+          "type": "time"
+        },
+        {
+          "name": "version",
+          "type": "int"
+        },
+        {
+          "name": "repository_id",
+          "type": "uuid"
+        },
+        {
+          "name": "user_id",
+          "type": "uuid"
+        },
+        {
+          "name": "role",
+          "type": "string"
+        }
+      ],
+      "primaryKey": [
+        "id"
+      ],
+      "indexes": [
+        {
+          "name": "ix_repository_accesses_repository_id_user_id",
+          "columns": [
+            "repository_id",
+            "user_id"
+          ],
+          "unique": true
+        },
+        {
+          "name": "ix_repository_accesses_user_id",
+          "columns": [
+            "user_id"
+          ]
+        }
+      ],
+      "foreignKeys": [
+        {
+          "name": "fk_repository_accesses_repository_id_repositories",
+          "columns": [
+            "repository_id"
+          ],
+          "refTable": "repositories",
+          "refColumns": [
+            "id"
+          ]
+        },
+        {
+          "name": "fk_repository_accesses_user_id_users",
+          "columns": [
+            "user_id"
+          ],
+          "refTable": "users",
+          "refColumns": [
+            "id"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "repository_blobs",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid"
+        },
+        {
+          "name": "created_at",
+          "type": "time"
+        },
+        {
+          "name": "updated_at",
+          "type": "time"
+        },
+        {
+          "name": "version",
+          "type": "int"
+        },
+        {
+          "name": "repository_id",
+          "type": "uuid"
+        },
+        {
+          "name": "blob_id",
+          "type": "uuid"
+        }
+      ],
+      "primaryKey": [
+        "id"
+      ],
+      "indexes": [
+        {
+          "name": "ix_repository_blobs_blob_id",
+          "columns": [
+            "blob_id"
+          ]
+        },
+        {
+          "name": "ix_repository_blobs_repository_id_blob_id",
+          "columns": [
+            "repository_id",
+            "blob_id"
+          ],
+          "unique": true
+        }
+      ],
+      "foreignKeys": [
+        {
+          "name": "fk_repository_blobs_blob_id_blobs",
+          "columns": [
+            "blob_id"
+          ],
+          "refTable": "blobs",
+          "refColumns": [
+            "id"
+          ]
+        },
+        {
+          "name": "fk_repository_blobs_repository_id_repositories",
+          "columns": [
+            "repository_id"
+          ],
+          "refTable": "repositories",
+          "refColumns": [
+            "id"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "tags",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid"
+        },
+        {
+          "name": "created_at",
+          "type": "time"
+        },
+        {
+          "name": "updated_at",
+          "type": "time"
+        },
+        {
+          "name": "version",
+          "type": "int"
+        },
+        {
+          "name": "repository_id",
+          "type": "uuid"
+        },
+        {
+          "name": "manifest_id",
+          "type": "uuid"
+        },
+        {
+          "name": "name",
+          "type": "string"
+        }
+      ],
+      "primaryKey": [
+        "id"
+      ],
+      "indexes": [
+        {
+          "name": "ix_tags_manifest_id",
+          "columns": [
+            "manifest_id"
+          ]
+        },
+        {
+          "name": "ix_tags_repository_id_name",
+          "columns": [
+            "repository_id",
+            "name"
+          ],
+          "unique": true
+        }
+      ],
+      "foreignKeys": [
+        {
+          "name": "fk_tags_manifest_id_manifests",
+          "columns": [
+            "manifest_id"
+          ],
+          "refTable": "manifests",
+          "refColumns": [
+            "id"
+          ]
+        },
+        {
+          "name": "fk_tags_repository_id_repositories",
+          "columns": [
+            "repository_id"
+          ],
+          "refTable": "repositories",
+          "refColumns": [
+            "id"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "tenants",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid"
+        },
+        {
+          "name": "created_at",
+          "type": "time"
+        },
+        {
+          "name": "updated_at",
+          "type": "time"
+        },
+        {
+          "name": "version",
+          "type": "int"
+        },
+        {
+          "name": "slug",
+          "type": "string"
+        },
+        {
+          "name": "display_name",
+          "type": "string"
+        },
+        {
+          "name": "oidc_client",
+          "type": "string"
+        },
+        {
+          "name": "oidc_issuer",
+          "type": "string"
+        },
+        {
+          "name": "oidc_role_claim",
+          "type": "string"
+        },
+        {
+          "name": "oidc_role_claim_format",
+          "type": "string"
+        },
+        {
+          "name": "oidc_role_mapping",
+          "type": "string",
+          "sqlType": "hstore"
+        }
+      ],
+      "primaryKey": [
+        "id"
+      ],
+      "indexes": [
+        {
+          "name": "ix_tenants_slug",
+          "columns": [
+            "slug"
+          ],
+          "unique": true
+        }
+      ]
+    },
+    {
+      "name": "users",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid"
+        },
+        {
+          "name": "created_at",
+          "type": "time"
+        },
+        {
+          "name": "updated_at",
+          "type": "time"
+        },
+        {
+          "name": "version",
+          "type": "int"
+        },
+        {
+          "name": "tenant_id",
+          "type": "uuid"
+        },
+        {
+          "name": "oidc_subject",
+          "type": "string"
+        },
+        {
+          "name": "display_name",
+          "type": "string",
+          "nullable": true
+        },
+        {
+          "name": "email",
+          "type": "string",
+          "nullable": true
+        }
+      ],
+      "primaryKey": [
+        "id"
+      ],
+      "indexes": [
+        {
+          "name": "ix_users_tenant_id_oidc_subject",
+          "columns": [
+            "tenant_id",
+            "oidc_subject"
+          ],
+          "unique": true
+        }
+      ],
+      "foreignKeys": [
+        {
+          "name": "fk_users_tenant_id_tenants",
+          "columns": [
+            "tenant_id"
+          ],
+          "refTable": "tenants",
+          "refColumns": [
+            "id"
+          ]
+        }
+      ]
+    }
+  ]
+}

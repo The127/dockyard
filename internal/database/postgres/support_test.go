@@ -5,8 +5,10 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"testing"
 
 	"github.com/google/uuid"
+	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
 
 	"github.com/the127/dockyard/internal/config"
@@ -28,27 +30,36 @@ type DatabaseTestSuite struct {
 	database db.Database
 }
 
-func (s *DatabaseTestSuite) SetupSuite() {
+// testPostgresConfig returns the connection to the given database of the test
+// server, and skips the test if there is no test server.
+func testPostgresConfig(t *testing.T, databaseName string) config.PostgresConfig {
+	t.Helper()
+
 	address := os.Getenv(testDatabaseEnv)
 	if address == "" {
-		s.T().Skipf("%s is not set", testDatabaseEnv)
+		t.Skipf("%s is not set", testDatabaseEnv)
 	}
 
 	host, portText, found := strings.Cut(address, ":")
-	s.Require().True(found, "%s must be host:port", testDatabaseEnv)
+	require.True(t, found, "%s must be host:port", testDatabaseEnv)
 	port, err := strconv.Atoi(portText)
-	s.Require().NoError(err)
+	require.NoError(t, err)
 
 	logging.Init()
 
-	s.database, err = postgres.NewPostgresDatabase(config.PostgresConfig{
+	return config.PostgresConfig{
 		Host:     host,
 		Port:     port,
 		Username: "user",
 		Password: "password",
-		Database: "dockyard",
+		Database: databaseName,
 		SslMode:  "disable",
-	})
+	}
+}
+
+func (s *DatabaseTestSuite) SetupSuite() {
+	var err error
+	s.database, err = postgres.NewPostgresDatabase(testPostgresConfig(s.T(), "dockyard"))
 	s.Require().NoError(err)
 	s.Require().NoError(s.database.Migrate())
 }
