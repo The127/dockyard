@@ -28,12 +28,17 @@ git clone https://github.com/The127/dockyard.git
 cd dockyard
 ```
 
-2. Build the application:
+2. Install `golinq`. It translates the database queries to SQL before the build, so you use it in place of `go` for `build`, `test`, `run` and `vet`:
 ```bash
-go build -o dockyard ./cmd/dockyard
+go install github.com/The127/golinq/cmd/golinq@latest
 ```
 
-3. Run the server:
+3. Build the application:
+```bash
+golinq build -o dockyard ./cmd/dockyard
+```
+
+4. Run the server:
 ```bash
 ./dockyard
 ```
@@ -127,13 +132,20 @@ docker pull localhost:8082/tenant/project/myimage:latest
 ### Running Tests
 
 ```bash
-go test ./...
+golinq test ./...
+```
+
+The tests of the Postgres repositories need a PostgreSQL server. If `DOCKYARD_TEST_POSTGRES` is not set, they are skipped. To run them, start a server and set it to its `host:port`:
+
+```bash
+docker run -d --rm -p 5799:5432 -e POSTGRES_USER=user -e POSTGRES_PASSWORD=password -e POSTGRES_DB=dockyard postgres:17
+DOCKYARD_TEST_POSTGRES=localhost:5799 golinq test ./...
 ```
 
 ### Building
 
 ```bash
-go build -o dockyard ./cmd/dockyard
+golinq build -o dockyard ./cmd/dockyard
 ```
 
 ## License

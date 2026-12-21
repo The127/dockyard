@@ -92,8 +92,11 @@ jobs:
         with:
           go-version-file: go.mod
 
+      - name: Install golinq
+        run: go install github.com/The127/golinq/cmd/golinq@$(go list -m -f '{{.Version}}' github.com/The127/golinq)
+
       - name: Run unit tests
-        run: go test -v ./...
+        run: golinq test -v ./...
 
   build:
     runs-on: ubuntu-latest
@@ -107,8 +110,11 @@ jobs:
         with:
           go-version-file: go.mod
 
+      - name: Install golinq
+        run: go install github.com/The127/golinq/cmd/golinq@$(go list -m -f '{{.Version}}' github.com/The127/golinq)
+
       - name: Build binary
-        run: go build ./...
+        run: golinq build ./...
 
   container-build:
     runs-on: ubuntu-latest
