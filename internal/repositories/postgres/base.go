@@ -20,8 +20,12 @@ func (b *postgresBaseModel) MapBase() repositories.BaseModel {
 
 func mapBase(baseModel repositories.BaseModel) postgresBaseModel {
 	var xmin uint = 0
-	if baseModel.GetVersion() != nil {
-		xmin = baseModel.GetVersion().(uint)
+	switch version := baseModel.GetVersion().(type) {
+	case uint:
+		xmin = version
+	case uint32:
+		// the repositories store the xmin they got back from an insert or update as uint32
+		xmin = uint(version)
 	}
 
 	return postgresBaseModel{
