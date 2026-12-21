@@ -2,84 +2,21 @@ package postgres_test
 
 import (
 	"context"
-	"os"
-	"strconv"
-	"strings"
 	"testing"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/suite"
 
-	"github.com/the127/dockyard/internal/config"
-	db "github.com/the127/dockyard/internal/database"
-	"github.com/the127/dockyard/internal/database/postgres"
-	"github.com/the127/dockyard/internal/logging"
 	"github.com/the127/dockyard/internal/repositories"
 	"github.com/the127/dockyard/internal/utils/apiError"
 )
 
-// testDatabaseEnv names the environment variable with the "host:port" of a
-// PostgreSQL server for these tests. Without it the tests are skipped.
-const testDatabaseEnv = "DOCKYARD_TEST_POSTGRES"
-
 type TenantRepositoryTestSuite struct {
-	suite.Suite
-	database db.Database
+	DatabaseTestSuite
 }
 
 func TestTenantRepositoryTestSuite(t *testing.T) {
 	suite.Run(t, new(TenantRepositoryTestSuite))
-}
-
-func (s *TenantRepositoryTestSuite) SetupSuite() {
-	address := os.Getenv(testDatabaseEnv)
-	if address == "" {
-		s.T().Skipf("%s is not set", testDatabaseEnv)
-	}
-
-	host, portText, found := strings.Cut(address, ":")
-	s.Require().True(found, "%s must be host:port", testDatabaseEnv)
-	port, err := strconv.Atoi(portText)
-	s.Require().NoError(err)
-
-	logging.Init()
-
-	s.database, err = postgres.NewPostgresDatabase(config.PostgresConfig{
-		Host:     host,
-		Port:     port,
-		Username: "user",
-		Password: "password",
-		Database: "dockyard",
-		SslMode:  "disable",
-	})
-	s.Require().NoError(err)
-	s.Require().NoError(s.database.Migrate())
-}
-
-func (s *TenantRepositoryTestSuite) newContext() db.Context {
-	dbContext, err := s.database.NewContext(context.Background())
-	s.Require().NoError(err)
-	return dbContext
-}
-
-func (s *TenantRepositoryTestSuite) insertTenant() *repositories.Tenant {
-	tenant := repositories.NewTenant(
-		"tenant-"+uuid.NewString(),
-		"Display name",
-		repositories.NewTenantOidcConfig(
-			"client",
-			"https://issuer.example.com",
-			"roles",
-			"flat",
-			map[string]string{"admins": "admin", "readers": "reader"},
-		),
-	)
-
-	dbContext := s.newContext()
-	dbContext.Tenants().Insert(tenant)
-	s.Require().NoError(dbContext.SaveChanges(context.Background()))
-
-	return tenant
 }
 
 func (s *TenantRepositoryTestSuite) loadTenantByID(id uuid.UUID) *repositories.Tenant {
