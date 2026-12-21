@@ -90,7 +90,7 @@ func (r *TenantRepository) First(ctx context.Context, filter *repositories.Tenan
 
 func (r *TenantRepository) Single(ctx context.Context, filter *repositories.TenantFilter) (*repositories.Tenant, error) {
 	result, err := r.First(ctx, filter)
-	return singleOrError(result, err, apiError.ErrApiProjectNotFound)
+	return singleOrError(result, err, apiError.ErrApiTenantNotFound)
 }
 
 func (r *TenantRepository) List(ctx context.Context, filter *repositories.TenantFilter) ([]*repositories.Tenant, int, error) {

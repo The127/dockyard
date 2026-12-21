@@ -57,6 +57,15 @@ func (s *TenantRepositoryTestSuite) TestFirstReturnsNilForUnknownSlug() {
 	s.Nil(loaded)
 }
 
+func (s *TenantRepositoryTestSuite) TestSingleReturnsTenantNotFoundForUnknownSlug() {
+	_, err := s.newContext().Tenants().Single(
+		context.Background(),
+		repositories.NewTenantFilter().BySlug("unknown-"+uuid.NewString()),
+	)
+
+	s.Require().ErrorIs(err, apiError.ErrApiTenantNotFound)
+}
+
 func (s *TenantRepositoryTestSuite) TestListCountsAllRows() {
 	s.insertTenant()
 	s.insertTenant()
