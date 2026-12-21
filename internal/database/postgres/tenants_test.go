@@ -8,7 +8,6 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
-	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
 
 	"github.com/the127/dockyard/internal/config"
@@ -235,6 +234,6 @@ func (s *TenantRepositoryTestSuite) TestDeletedTenantIsGone() {
 		context.Background(),
 		repositories.NewTenantFilter().ById(inserted.GetId()),
 	)
-	require.NoError(s.T(), err)
+	s.Require().NoError(err)
 	s.Nil(loaded)
 }
