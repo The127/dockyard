@@ -15,7 +15,7 @@ Dockyard is an OCI (Open Container Initiative) compliant container registry impl
 
 ## Prerequisites
 
-- Go 1.25 or higher
+- Go 1.27.5 or higher
 - (Optional) Redis for cache backend
 
 ## Installation
