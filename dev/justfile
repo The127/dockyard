@@ -1,0 +1,20 @@
+set working-directory := '..'
+
+compose := env('COMPOSE', 'docker compose')
+
+# Start the database and the login service from compose.yml.
+up:
+    {{compose}} up -d db keyline-api
+
+# Stop them and keep their data.
+stop:
+    {{compose}} stop
+
+# Stop them and delete their data and the stored blobs.
+down:
+    {{compose}} down -v
+    rm -rf blobs
+
+# Run the server against them, with the settings in config.yml.
+run:
+    golinq run ./cmd/dockyard --config config.yml --environment DEVELOPMENT

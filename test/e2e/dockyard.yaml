@@ -1,0 +1,32 @@
+server:
+  port: 18082
+database:
+  mode: postgres
+  postgres:
+    host: localhost
+    port: 15432
+    database: dockyard
+    username: user
+    password: password
+    sslMode: disable
+cache:
+  mode: memory
+blob:
+  mode: directory
+  directory:
+    path: ./.e2e/blobs
+    tempPath: ./.e2e/blobs-tmp
+kms:
+  mode: memory
+initialTenant:
+  slug: raccoons
+  name: Raccoons
+  oidc:
+    client: dockyard-app
+    issuer: http://localhost:18081/oidc/keyline
+    roleClaim: roles
+    roleClaimFormat: array
+    roleClaimMapping:
+      "dockyard:admin": admin
+      "dockyard:project-admin": project-admin
+      "dockyard:developer": developer

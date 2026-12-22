@@ -1,0 +1,27 @@
+name: dockyard-e2e
+
+# Its own ports, so it never clashes with the stack in the root compose.yml.
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: user
+      POSTGRES_PASSWORD: password
+      POSTGRES_DB: keyline
+    ports:
+      - "15432:5432"
+    volumes:
+      - ./create-dockyard-database.sql:/docker-entrypoint-initdb.d/create-dockyard-database.sql:ro
+    tmpfs:
+      - /var/lib/postgresql/data
+
+  keyline:
+    image: ghcr.io/the127/keyline:dev-618
+    platform: linux/amd64
+    command: ["/app/api", "--config", "/app/config.yaml"]
+    ports:
+      - "18081:8081"
+    volumes:
+      - ./keyline.yaml:/app/config.yaml:Z
+    depends_on:
+      - db

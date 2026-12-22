@@ -135,6 +135,20 @@ docker pull localhost:8082/tenant/project/myimage:latest
 golinq test ./...
 ```
 
+### Recipes
+
+The `justfile` lists the common tasks. Run `just` to see them. For example, `just ci` runs the build, the vet, the linter and the unit tests.
+
+### End-to-end tests
+
+The end-to-end tests start the server against PostgreSQL and a login service in containers. Then they push and pull images through the registry API. You need [just](https://just.systems), [bats](https://bats-core.readthedocs.io), Docker with compose, curl and jq. The tests use two submodules, so clone with `--recurse-submodules`, or run `git submodule update --init`.
+
+```bash
+just e2e::run
+```
+
+The stack uses its own ports (15432, 18081 and 18082), so it doesn't clash with the one in `compose.yml`. It stays up after the run, so the next run is quick. Stop it and delete its data with `just e2e::down`. If you use another compose command, like `docker-compose`, set it in `COMPOSE`.
+
 ### Database migrations
 
 The tables follow the types in `internal/repositories`, and `ConfigureModel` in `internal/repositories/model.go` lists them. If you change one, write the migration with golinq and commit the two files it makes:
