@@ -1,0 +1,54 @@
+server:
+  host: "0.0.0.0"
+  port: 8081
+  externalUrl: "http://localhost:18081"
+  allowedOrigins: ["http://localhost:18082"]
+frontend:
+  externalUrl: "http://localhost:18082"
+database:
+  mode: "postgres"
+  postgres:
+    host: "db"
+    port: 5432
+    username: "user"
+    password: "password"
+    sslMode: "disable"
+initialVirtualServer:
+  enableRegistration: true
+  signingAlgorithm: "EdDSA"
+  createSystemAdminRole: true
+  createAdmin: true
+  admin:
+    username: admin
+    displayName: Admin
+    primaryEmail: foo@bar.com
+    passwordHash: "$argon2id$v=19$m=16,t=2,p=1$MTIzNDU2Nzg$QWu7e+sjG5knAdNLoKdLDg"
+    roles:
+      - dockyard:admin
+  projects:
+    - slug: "dockyard"
+      name: "Dockyard"
+      description: "Dockyard dev project"
+      applications:
+        - name: "dockyard-app"
+          displayName: "Dockyard App"
+          type: "public"
+          redirectUris:
+            - "http://localhost:5173/raccoons/oidc/login"
+          postLogoutRedirectUris:
+            - "http://localhost:5173/raccoons/oidc/logout"
+      roles:
+        - name: "admin"
+          description: "Dockyard Admin"
+        - name: "project-admin"
+          description: "Dockyard Project Admin"
+        - name: "developer"
+          description: "Dockyard Developer"
+keyStore:
+  mode: "directory"
+  directory:
+    path: "./keys"
+cache:
+  mode: memory
+leaderElection:
+  mode: none

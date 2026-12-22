@@ -1,0 +1,53 @@
+compose := env('COMPOSE', 'docker compose')
+pid_file := '.e2e/dockyard.pid'
+
+# Start the database and the login service, and wait until the login service answers.
+up:
+    #!/usr/bin/env sh
+    set -eu
+    {{compose}} up -d
+    for _ in $(seq 60); do
+        curl -sf -o /dev/null http://localhost:18081/oidc/keyline/.well-known/openid-configuration && exit 0
+        sleep 1
+    done
+    echo "The login service did not answer in time." >&2
+    exit 1
+
+# Build the server and start it against the stack, and wait until it answers.
+start:
+    #!/usr/bin/env sh
+    set -eu
+    mkdir -p .e2e
+    (cd ../.. && golinq build -o build/dockyard ./cmd/dockyard)
+    ../../build/dockyard --config dockyard.yaml --environment DEVELOPMENT > .e2e/dockyard.log 2>&1 &
+    echo $! > {{pid_file}}
+    for _ in $(seq 60); do
+        [ "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:18082/v2/)" = 401 ] && exit 0
+        sleep 1
+    done
+    echo "The server did not answer in time. Its log is .e2e/dockyard.log." >&2
+    exit 1
+
+# Stop the server that start started.
+stop:
+    #!/usr/bin/env sh
+    [ -f {{pid_file}} ] && kill "$(cat {{pid_file}})" 2> /dev/null
+    rm -f {{pid_file}}
+    exit 0
+
+# Stop everything and delete its data.
+down: stop
+    {{compose}} down -v
+    rm -rf .e2e
+
+# Run the tests against the running stack and server.
+test:
+    bats *.bats
+
+# Start everything, run the tests and stop the server, also when a test fails. It leaves the stack running, so the next run is quick. Stop it with down.
+run: up start
+    #!/usr/bin/env sh
+    status=0
+    bats *.bats || status=$?
+    {{just_executable()}} --justfile {{source_file()}} stop
+    exit $status

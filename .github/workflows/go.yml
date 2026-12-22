@@ -100,6 +100,36 @@ jobs:
       - name: Build binary
         run: golinq build ./...
 
+  e2e:
+    runs-on: ubuntu-latest
+    needs: [signoff]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          submodules: true
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - name: Install golinq
+        run: go install github.com/The127/golinq/cmd/golinq@$(go list -m -f '{{.Version}}' github.com/The127/golinq)
+
+      - name: Install just
+        uses: extractions/setup-just@v3
+
+      - name: Install bats
+        run: sudo apt-get update && sudo apt-get install -y bats
+
+      - name: Run end-to-end tests
+        run: just e2e::run
+
+      - name: Show the server log
+        if: failure()
+        run: cat test/e2e/.e2e/dockyard.log
+
   container-build:
     runs-on: ubuntu-latest
     needs: [lint, test, build]
