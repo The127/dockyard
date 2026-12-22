@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/The127/golinq/linq"
+	"github.com/google/uuid"
 	"github.com/the127/dockyard/internal/change"
 	"github.com/the127/dockyard/internal/repositories"
 	"github.com/the127/dockyard/internal/utils/apiError"
@@ -27,6 +28,12 @@ func (row repositoryBlobRow) toRepositoryBlob() *repositories.RepositoryBlob {
 		row.BlobID,
 		repositories.NewBaseModelFromDB(row.ID, row.CreatedAt, row.UpdatedAt, row.Version),
 	)
+}
+
+// repositoryBlobKey names the fields of the unique index that finds a repository blob that exists.
+type repositoryBlobKey struct {
+	RepositoryID uuid.UUID
+	BlobID       uuid.UUID
 }
 
 type RepositoryBlobRepository struct {
@@ -99,22 +106,16 @@ func (r *RepositoryBlobRepository) Insert(repositoryBlob *repositories.Repositor
 func (r *RepositoryBlobRepository) ExecuteInsert(ctx context.Context, tx *linq.DB, repositoryBlob *repositories.RepositoryBlob) error {
 	row := newRepositoryBlobRow(repositoryBlob)
 
-	// Pushing a layer that the repository has already is not an error. golinq has no
-	// upsert, so this is plain SQL. It runs in the transaction of the save.
-	insertedRows, err := tx.ExecuteSQL(ctx,
-		`INSERT INTO repository_blobs (id, created_at, updated_at, version, repository_id, blob_id)
-		 VALUES ($1, $2, $3, 1, $4, $5)
-		 ON CONFLICT (repository_id, blob_id) DO NOTHING`,
-		row.ID, row.CreatedAt, row.UpdatedAt, row.RepositoryID, row.BlobID,
-	)
+	// Pushing a layer that the repository has already is not an error.
+	_, err := tx.Source[repositoryBlobRow]().InsertIgnore(ctx, &row,
+		func(row repositoryBlobRow) any {
+			return repositoryBlobKey{RepositoryID: row.RepositoryID, BlobID: row.BlobID}
+		})
 	if err != nil {
 		return fmt.Errorf("inserting repository blob: %w", err)
 	}
 
-	if insertedRows == 1 {
-		repositoryBlob.SetVersion(1)
-	}
-
+	repositoryBlob.SetVersion(row.Version)
 	return nil
 }
 

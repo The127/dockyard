@@ -34,6 +34,12 @@ func (row tagRow) toTag(manifestInfo *repositories.TagManifestInfo) *repositorie
 	)
 }
 
+// tagNameKey names the fields of the unique index that finds the tag to move.
+type tagNameKey struct {
+	RepositoryID uuid.UUID
+	Name         string
+}
+
 type TagRepository struct {
 	db            *linq.DB
 	changeTracker *change.Tracker
@@ -150,29 +156,18 @@ func (r *TagRepository) Insert(tag *repositories.Tag) {
 func (r *TagRepository) ExecuteInsert(ctx context.Context, tx *linq.DB, tag *repositories.Tag) error {
 	row := newTagRow(tag)
 
-	// Tagging again moves the tag to the new manifest. golinq has no upsert, so this
-	// is plain SQL. It runs in the transaction of the save.
-	_, err := tx.ExecuteSQL(ctx,
-		`INSERT INTO tags (id, created_at, updated_at, version, repository_id, manifest_id, name)
-		 VALUES ($1, $2, $3, 1, $4, $5, $6)
-		 ON CONFLICT (repository_id, name) DO UPDATE
-		 SET manifest_id = EXCLUDED.manifest_id, updated_at = EXCLUDED.updated_at, version = tags.version + 1`,
-		row.ID, row.CreatedAt, row.UpdatedAt, row.RepositoryID, row.ManifestID, row.Name,
-	)
+	// Tagging again moves the tag to the new manifest.
+	_, err := tx.Source[tagRow]().Upsert(ctx, &row,
+		func(tagRow tagRow) any { return tagNameKey{RepositoryID: tagRow.RepositoryID, Name: tagRow.Name} },
+		func(existing, incoming tagRow) tagRow {
+			return tagRow{ManifestID: incoming.ManifestID, UpdatedAt: incoming.UpdatedAt, Version: existing.Version + 1}
+		})
 	if err != nil {
 		return fmt.Errorf("inserting tag: %w", err)
 	}
 
-	saved, err := tx.Source[tagRow]().
-		Where(func(existing tagRow) bool {
-			return existing.RepositoryID == row.RepositoryID && existing.Name == row.Name
-		}).
-		First(ctx)
-	if err != nil {
-		return fmt.Errorf("reading the inserted tag: %w", err)
-	}
-
-	tag.SetVersion(saved.Version)
+	// The row is the one in the table, so it has the id and the version that it has there.
+	tag.SetVersion(row.Version)
 	return nil
 }
 

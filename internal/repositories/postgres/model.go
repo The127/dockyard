@@ -10,7 +10,7 @@ import (
 
 // The row types describe the tables for golinq. They map to the tables by
 // their TableName and by field names, so renaming a field changes the schema.
-// The migrations in internal/database/postgres/migrations follow from them.
+// The migrations in internal/database/postgres/schema follow from them.
 
 type tenantRow struct {
 	ID        uuid.UUID
