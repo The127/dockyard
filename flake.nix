@@ -23,8 +23,10 @@
             pkgs.curl
             pkgs.docker-compose
             pkgs.git
+            pkgs.gitleaks
             pkgs.go
             pkgs.golangci-lint
+            pkgs.govulncheck
             pkgs.jq
             pkgs.just
             pkgs.openssl
