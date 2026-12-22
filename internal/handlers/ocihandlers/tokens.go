@@ -94,7 +94,7 @@ func Tokens(w http.ResponseWriter, r *http.Request) {
 	claims := map[string]any{
 		"iss": config.C.Server.ExternalDomain,
 		"sub": userId.String(),
-		"aud": tenant.GetId().String(),
+		"aud": tenant.ID.String(),
 		"exp": jwt.NewNumericDate(time.Now().Add(10 * time.Minute)),
 		"iat": jwt.NewNumericDate(now),
 	}
@@ -139,7 +139,7 @@ func checkAccessForUserAndRepository(
 	var err error
 
 	if userId == uuid.Nil {
-		if repository.GetIsPublic() && accessType == ociAuthentication.PullAccess {
+		if repository.IsPublic && accessType == ociAuthentication.PullAccess {
 			return true, nil
 		}
 
@@ -147,7 +147,7 @@ func checkAccessForUserAndRepository(
 	}
 
 	repositoryAccessFilter = repositories.NewRepositoryAccessFilter().
-		ByRepositoryId(repository.GetId()).
+		ByRepositoryId(repository.ID).
 		ByUserId(userId)
 	repositoryAccess, err = dbContext.RepositoryAccess().First(ctx, repositoryAccessFilter)
 	if err != nil {
@@ -158,11 +158,11 @@ func checkAccessForUserAndRepository(
 		return false, nil
 	}
 
-	if accessType == ociAuthentication.PushAccess && repositoryAccess.GetRole().AllowPush() {
+	if accessType == ociAuthentication.PushAccess && repositoryAccess.Role.AllowPush() {
 		return true, nil
 	}
 
-	if accessType == ociAuthentication.PullAccess && repositoryAccess.GetRole().AllowPull() {
+	if accessType == ociAuthentication.PullAccess && repositoryAccess.Role.AllowPull() {
 		return true, nil
 	}
 
@@ -301,14 +301,14 @@ func getUserId(r *http.Request, tenant *repositories.Tenant) (uuid.UUID, error) 
 	}
 
 	hashedSecret := sha256.New().Sum(secretBytes)
-	if !slices.Equal(hashedSecret, pat.GetHashedSecret()) {
+	if !slices.Equal(hashedSecret, pat.HashedSecret) {
 		err := ociError.NewOciError(ociError.Unauthorized).
 			WithMessage("invalid token").
 			WithHttpCode(http.StatusUnauthorized)
 		return uuid.Nil, err
 	}
 
-	user, err := tx.Users().First(ctx, repositories.NewUserFilter().ById(pat.GetUserId()))
+	user, err := tx.Users().First(ctx, repositories.NewUserFilter().ById(pat.UserID))
 	if err != nil {
 		return uuid.Nil, fmt.Errorf("getting user: %w", err)
 	}
@@ -319,14 +319,14 @@ func getUserId(r *http.Request, tenant *repositories.Tenant) (uuid.UUID, error) 
 		return uuid.Nil, err
 	}
 
-	if tenant.GetId() != user.GetTenantId() {
+	if tenant.ID != user.TenantID {
 		err := ociError.NewOciError(ociError.Unauthorized).
 			WithMessage("invalid token").
 			WithHttpCode(http.StatusUnauthorized)
 		return uuid.Nil, err
 	}
 
-	return user.GetId(), nil
+	return user.ID, nil
 }
 
 type jwtSigningMethod struct {

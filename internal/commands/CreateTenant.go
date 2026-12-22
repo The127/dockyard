@@ -2,6 +2,7 @@ package commands
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/The127/ioc"
 	"github.com/google/uuid"
@@ -40,9 +41,11 @@ func HandleCreateTenant(ctx context.Context, command CreateTenant) (*CreateTenan
 			command.OidcRoleMapping,
 		),
 	)
-	dbContext.Tenants().Insert(tenant)
+	if err := dbContext.Tenants().Insert(tenant); err != nil {
+		return nil, fmt.Errorf("failed to insert tenant: %w", err)
+	}
 
 	return &CreateTenantResponse{
-		Id: tenant.GetId(),
+		Id: tenant.ID,
 	}, nil
 }

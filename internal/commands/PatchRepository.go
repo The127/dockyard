@@ -30,14 +30,12 @@ func HandlePatchRepository(ctx context.Context, command PatchRepository) (*Patch
 	}
 
 	if command.Description != nil {
-		repository.SetDescription(command.Description)
+		repository.Description = command.Description
 	}
 
 	if command.IsPublic != nil {
-		repository.SetIsPublic(*command.IsPublic)
+		repository.IsPublic = *command.IsPublic
 	}
-
-	dbContext.Repositories().Update(repository)
 
 	return nil, nil
 }

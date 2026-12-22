@@ -32,8 +32,8 @@ func HandleListTenants(ctx context.Context, query ListTenants) (*ListTenantsResp
 	items := make([]ListTenantsResponseItem, len(tenants))
 	for i, tenant := range tenants {
 		items[i] = ListTenantsResponseItem{
-			Slug:        tenant.GetSlug(),
-			DisplayName: tenant.GetDisplayName(),
+			Slug:        tenant.Slug,
+			DisplayName: tenant.DisplayName,
 		}
 	}
 

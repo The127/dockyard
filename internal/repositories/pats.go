@@ -4,28 +4,28 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
-
+	"github.com/The127/golinq/linq"
 	"github.com/google/uuid"
-	"github.com/the127/dockyard/internal/change"
 	"github.com/the127/dockyard/internal/utils/pointer"
-)
-
-type PatChange int
-
-const (
-	PatChangeDisplayName PatChange = iota
+	"time"
 )
 
 type Pat struct {
-	BaseModel
-	change.List[PatChange]
+	ID        uuid.UUID
+	CreatedAt time.Time
+	UpdatedAt time.Time
+	Version   int `db:",version"`
 
-	userId       uuid.UUID
-	displayName  string
-	hashedSecret []byte
+	UserID uuid.UUID
+	User   linq.ManyToOne[User]
+
+	DisplayName  string
+	HashedSecret []byte
 }
 
-func NewPat(userId uuid.UUID, displayName string) (*Pat, []byte) {
+func (Pat) TableName() string { return "pats" }
+
+func NewPat(userID uuid.UUID, displayName string) (*Pat, []byte) {
 	secret := make([]byte, 32)
 	n, err := rand.Read(secret)
 	if err != nil || n != len(secret) {
@@ -34,44 +34,15 @@ func NewPat(userId uuid.UUID, displayName string) (*Pat, []byte) {
 
 	hashedSecret := sha256.New().Sum(secret)
 
+	now := time.Now()
 	return &Pat{
-		BaseModel:    NewBaseModel(),
-		List:         change.NewChanges[PatChange](),
-		userId:       userId,
-		displayName:  displayName,
-		hashedSecret: hashedSecret,
+		ID:           uuid.New(),
+		CreatedAt:    now,
+		UpdatedAt:    now,
+		UserID:       userID,
+		DisplayName:  displayName,
+		HashedSecret: hashedSecret,
 	}, secret
-}
-
-func NewPatFromDB(userId uuid.UUID, displayName string, hashedSecret []byte, base BaseModel) *Pat {
-	return &Pat{
-		BaseModel:    base,
-		List:         change.NewChanges[PatChange](),
-		userId:       userId,
-		displayName:  displayName,
-		hashedSecret: hashedSecret,
-	}
-}
-
-func (p *Pat) GetUserId() uuid.UUID {
-	return p.userId
-}
-
-func (p *Pat) GetHashedSecret() []byte {
-	return p.hashedSecret
-}
-
-func (p *Pat) GetDisplayName() string {
-	return p.displayName
-}
-
-func (p *Pat) SetDisplayName(displayName string) {
-	if p.displayName == displayName {
-		return
-	}
-
-	p.displayName = displayName
-	p.TrackChange(PatChangeDisplayName)
 }
 
 type PatFilter struct {
@@ -120,7 +91,6 @@ type PatRepository interface {
 	Single(ctx context.Context, filter *PatFilter) (*Pat, error)
 	First(ctx context.Context, filter *PatFilter) (*Pat, error)
 	List(ctx context.Context, filter *PatFilter) ([]*Pat, int, error)
-	Insert(entity *Pat)
-	Update(entity *Pat)
-	Delete(entity *Pat)
+	Insert(entity *Pat) error
+	Delete(entity *Pat) error
 }

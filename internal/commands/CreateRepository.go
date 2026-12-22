@@ -38,24 +38,28 @@ func HandleCreateRepository(ctx context.Context, command CreateRepository) (*Cre
 
 	projectRepository := dbContext.Projects()
 	projectFilter := repositories.NewProjectFilter().
-		ByTenantId(tenant.GetId()).
+		ByTenantId(tenant.ID).
 		BySlug(command.ProjectSlug)
 	project, err := projectRepository.Single(ctx, projectFilter)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get project: %w", err)
 	}
 
-	repository := repositories.NewRepository(project.GetId(), command.Slug, fmt.Sprintf("%s/%s", project.GetSlug(), command.Slug))
-	repository.SetDescription(command.Description)
-	repository.SetIsPublic(command.IsPublic)
+	repository := repositories.NewRepository(project.ID, command.Slug, fmt.Sprintf("%s/%s", project.Slug, command.Slug))
+	repository.Description = command.Description
+	repository.IsPublic = command.IsPublic
 
 	repositoryRepository := dbContext.Repositories()
-	repositoryRepository.Insert(repository)
+	if err := repositoryRepository.Insert(repository); err != nil {
+		return nil, fmt.Errorf("failed to insert repository: %w", err)
+	}
 
-	repositoryAccess := repositories.NewRepositoryAccess(repository.GetId(), command.UserId, repositories.RepositoryAccessRoleAdmin)
-	dbContext.RepositoryAccess().Insert(repositoryAccess)
+	repositoryAccess := repositories.NewRepositoryAccess(repository.ID, command.UserId, repositories.RepositoryAccessRoleAdmin)
+	if err := dbContext.RepositoryAccess().Insert(repositoryAccess); err != nil {
+		return nil, fmt.Errorf("failed to insert repository access: %w", err)
+	}
 
 	return &CreateRepositoryResponse{
-		Id: repository.GetId(),
+		Id: repository.ID,
 	}, nil
 }

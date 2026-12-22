@@ -2,54 +2,36 @@ package repositories
 
 import (
 	"context"
-
 	"github.com/google/uuid"
 	"github.com/the127/dockyard/internal/utils/pointer"
+	"time"
 )
 
 type File struct {
-	BaseModel
+	ID        uuid.UUID
+	CreatedAt time.Time
+	UpdatedAt time.Time
+	Version   int `db:",version"`
 
-	digest      string
-	contentType string
-	data        []byte
-	size        int64
+	Digest      string
+	ContentType string
+	Data        []byte
+	Size        int64
 }
+
+func (File) TableName() string { return "files" }
 
 func NewFile(digest string, contentType string, data []byte) *File {
+	now := time.Now()
 	return &File{
-		BaseModel:   NewBaseModel(),
-		digest:      digest,
-		contentType: contentType,
-		data:        data,
-		size:        int64(len(data)),
+		ID:          uuid.New(),
+		CreatedAt:   now,
+		UpdatedAt:   now,
+		Digest:      digest,
+		ContentType: contentType,
+		Data:        data,
+		Size:        int64(len(data)),
 	}
-}
-
-func NewFileFromDB(digest string, contentType string, data []byte, size int64, base BaseModel) *File {
-	return &File{
-		BaseModel:   base,
-		digest:      digest,
-		contentType: contentType,
-		data:        data,
-		size:        size,
-	}
-}
-
-func (f *File) GetDigest() string {
-	return f.digest
-}
-
-func (f *File) GetContentType() string {
-	return f.contentType
-}
-
-func (f *File) GetData() []byte {
-	return f.data
-}
-
-func (f *File) GetSize() int64 {
-	return f.size
 }
 
 type FileFilter struct {
@@ -98,6 +80,6 @@ type FileRepository interface {
 	Single(ctx context.Context, filter *FileFilter) (*File, error)
 	First(ctx context.Context, filter *FileFilter) (*File, error)
 	List(ctx context.Context, filter *FileFilter) ([]*File, int, error)
-	Insert(file *File)
-	Delete(file *File)
+	Insert(file *File) error
+	Delete(file *File) error
 }

@@ -1,7 +1,6 @@
 package postgres
 
 import (
-	"context"
 	"database/sql"
 	"fmt"
 
@@ -10,18 +9,11 @@ import (
 
 	"github.com/the127/dockyard/internal/config"
 	db "github.com/the127/dockyard/internal/database"
+	golinqdatabase "github.com/the127/dockyard/internal/database/golinq"
 	"github.com/the127/dockyard/internal/logging"
-	repositories "github.com/the127/dockyard/internal/repositories/postgres"
 
 	_ "github.com/lib/pq"
-
-	// The migrations register themselves when their package is imported.
-	_ "github.com/the127/dockyard/internal/database/postgres/schema"
 )
-
-type database struct {
-	db *linq.DB
-}
 
 func NewPostgresDatabase(pc config.PostgresConfig) (db.Database, error) {
 	dbConnection, err := ConnectToDatabase(pc)
@@ -29,15 +21,7 @@ func NewPostgresDatabase(pc config.PostgresConfig) (db.Database, error) {
 		return nil, fmt.Errorf("connecting to database: %v", err)
 	}
 
-	linqDB := linq.Open(dbConnection, postgres.Dialect{})
-	err = repositories.ConfigureModel(linqDB)
-	if err != nil {
-		return nil, fmt.Errorf("configuring the model: %w", err)
-	}
-
-	return &database{
-		db: linqDB,
-	}, nil
+	return golinqdatabase.NewDatabase(linq.Open(dbConnection, postgres.Dialect{}))
 }
 
 func ConnectToDatabase(pc config.PostgresConfig) (*sql.DB, error) {
@@ -60,22 +44,4 @@ func ConnectToDatabase(pc config.PostgresConfig) (*sql.DB, error) {
 	}
 
 	return dbConnection, nil
-}
-
-func (d *database) Migrate() error {
-	ctx := context.Background()
-
-	logging.Logger.Infof("Applying migrations...")
-
-	err := d.db.Migrate(ctx)
-	if err != nil {
-		return fmt.Errorf("failed to apply migrations: %w", err)
-	}
-
-	logging.Logger.Infof("Migrations are up to date")
-	return nil
-}
-
-func (d *database) NewContext(_ context.Context) (db.Context, error) {
-	return newContext(d.db), nil
 }

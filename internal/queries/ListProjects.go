@@ -34,7 +34,7 @@ func HandleListProjects(ctx context.Context, query ListProjects) (*ListProjectsR
 		return nil, fmt.Errorf("getting tenant: %w", err)
 	}
 
-	projectFilter := repositories.NewProjectFilter().ByTenantId(tenant.GetId())
+	projectFilter := repositories.NewProjectFilter().ByTenantId(tenant.ID)
 	projects, _, err := dbContext.Projects().List(ctx, projectFilter)
 	if err != nil {
 		return nil, fmt.Errorf("listing projects: %w", err)
@@ -43,10 +43,10 @@ func HandleListProjects(ctx context.Context, query ListProjects) (*ListProjectsR
 	items := make([]ListProjectsResponseItem, len(projects))
 	for i, project := range projects {
 		items[i] = ListProjectsResponseItem{
-			Id:          project.GetId(),
-			Slug:        project.GetSlug(),
-			DisplayName: project.GetDisplayName(),
-			Description: project.GetDescription(),
+			Id:          project.ID,
+			Slug:        project.Slug,
+			DisplayName: project.DisplayName,
+			Description: project.Description,
 		}
 	}
 

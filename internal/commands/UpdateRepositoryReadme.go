@@ -30,12 +30,12 @@ func HandleUpdateRepositoryReadme(ctx context.Context, command UpdateRepositoryR
 		return nil, fmt.Errorf("failed to get tenant: %w", err)
 	}
 
-	project, err := dbContext.Projects().Single(ctx, repositories.NewProjectFilter().ByTenantId(tenant.GetId()).BySlug(command.ProjectSlug))
+	project, err := dbContext.Projects().Single(ctx, repositories.NewProjectFilter().ByTenantId(tenant.ID).BySlug(command.ProjectSlug))
 	if err != nil {
 		return nil, fmt.Errorf("failed to get project: %w", err)
 	}
 
-	repository, err := dbContext.Repositories().Single(ctx, repositories.NewRepositoryFilter().ByProjectId(project.GetId()).BySlug(command.RepositorySlug))
+	repository, err := dbContext.Repositories().Single(ctx, repositories.NewRepositoryFilter().ByProjectId(project.ID).BySlug(command.RepositorySlug))
 	if err != nil {
 		return nil, fmt.Errorf("failed to get repository: %w", err)
 	}
@@ -44,11 +44,12 @@ func HandleUpdateRepositoryReadme(ctx context.Context, command UpdateRepositoryR
 	digest := fmt.Sprintf("sha256:%x", digestBytes[:])
 
 	newReadme := repositories.NewFile(digest, "text/markdown", command.Content)
-	dbContext.Files().Insert(newReadme)
+	if err := dbContext.Files().Insert(newReadme); err != nil {
+		return nil, fmt.Errorf("failed to insert file: %w", err)
+	}
 
-	oldReadmeId := repository.GetReadmeFileId()
-	repository.SetReadmeFileId(pointer.To(newReadme.GetId()))
-	dbContext.Repositories().Update(repository)
+	oldReadmeId := repository.ReadmeFileID
+	repository.ReadmeFileID = pointer.To(newReadme.ID)
 
 	if oldReadmeId != nil {
 		oldFile, err := dbContext.Files().First(ctx, repositories.NewFileFilter().ById(*oldReadmeId))
@@ -56,7 +57,9 @@ func HandleUpdateRepositoryReadme(ctx context.Context, command UpdateRepositoryR
 			return nil, fmt.Errorf("failed to get readme file: %w", err)
 		}
 
-		dbContext.Files().Delete(oldFile)
+		if err := dbContext.Files().Delete(oldFile); err != nil {
+			return nil, fmt.Errorf("failed to delete file: %w", err)
+		}
 	}
 
 	return &UpdateRepositoryReadmeResponse{}, nil

@@ -137,13 +137,13 @@ golinq test ./...
 
 ### Database migrations
 
-The tables follow the `*Row` structs in `internal/repositories/postgres/model.go`. If you change one, write the migration with golinq and commit the two files it makes:
+The tables follow the types in `internal/repositories`, and `ConfigureModel` in `internal/repositories/model.go` lists them. If you change one, write the migration with golinq and commit the two files it makes:
 
 ```bash
-golinq migrations add --dir internal/database/postgres/schema add_something
+golinq migrations add --dir internal/database/golinq/schema add_something
 ```
 
-The server applies new migrations when it starts.
+The server applies new migrations when it starts. The in-memory database is SQLite, and it uses the same migrations as PostgreSQL.
 
 ### Building
 

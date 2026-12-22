@@ -42,7 +42,9 @@ func HandleUploadManifest(ctx context.Context, command UploadManifest) (*UploadM
 		return nil, err
 	}
 
-	dbContext.RepositoryBlobs().Insert(repositories.NewRepositoryBlob(command.RepositoryId, blob.GetId()))
+	if err := dbContext.RepositoryBlobs().Insert(repositories.NewRepositoryBlob(command.RepositoryId, blob.ID)); err != nil {
+		return nil, fmt.Errorf("failed to insert repository blob: %w", err)
+	}
 
 	if strings.HasPrefix(command.Reference, "sha256:") && command.Reference != command.Digest {
 		return nil, ociError.NewOciError(ociError.DigestInvalid)
@@ -53,12 +55,16 @@ func HandleUploadManifest(ctx context.Context, command UploadManifest) (*UploadM
 		return nil, fmt.Errorf("getting manifest: %w", err)
 	}
 	if manifest == nil {
-		manifest = repositories.NewManifest(command.RepositoryId, blob.GetId(), uploadResponse.Digest, command.MediaType)
-		dbContext.Manifests().Insert(manifest)
+		manifest = repositories.NewManifest(command.RepositoryId, blob.ID, uploadResponse.Digest, command.MediaType)
+		if err := dbContext.Manifests().Insert(manifest); err != nil {
+			return nil, fmt.Errorf("failed to insert manifest: %w", err)
+		}
 	}
 
 	if !strings.HasPrefix(command.Reference, "sha256:") {
-		dbContext.Tags().Insert(repositories.NewTag(command.RepositoryId, manifest.GetId(), command.Reference))
+		if err := dbContext.Tags().Insert(repositories.NewTag(command.RepositoryId, manifest.ID, command.Reference)); err != nil {
+			return nil, fmt.Errorf("failed to insert tag: %w", err)
+		}
 	}
 
 	err = dbContext.SaveChanges(ctx)

@@ -2,40 +2,35 @@ package repositories
 
 import (
 	"context"
-
+	"github.com/The127/golinq/linq"
 	"github.com/google/uuid"
 	"github.com/the127/dockyard/internal/utils/pointer"
+	"time"
 )
 
 type RepositoryBlob struct {
-	BaseModel
+	ID        uuid.UUID
+	CreatedAt time.Time
+	UpdatedAt time.Time
+	Version   int `db:",version"`
 
-	repositoryId uuid.UUID
-	blobId       uuid.UUID
+	RepositoryID uuid.UUID `index:"ix_repository_blobs_repository_id_blob_id,unique"`
+	Repository   linq.ManyToOne[Repository]
+	BlobID       uuid.UUID `index:"ix_repository_blobs_repository_id_blob_id,unique"`
+	Blob         linq.ManyToOne[Blob]
 }
 
-func NewRepositoryBlob(repositoryId uuid.UUID, blobId uuid.UUID) *RepositoryBlob {
+func (RepositoryBlob) TableName() string { return "repository_blobs" }
+
+func NewRepositoryBlob(repositoryID uuid.UUID, blobID uuid.UUID) *RepositoryBlob {
+	now := time.Now()
 	return &RepositoryBlob{
-		BaseModel:    NewBaseModel(),
-		repositoryId: repositoryId,
-		blobId:       blobId,
+		ID:           uuid.New(),
+		CreatedAt:    now,
+		UpdatedAt:    now,
+		RepositoryID: repositoryID,
+		BlobID:       blobID,
 	}
-}
-
-func NewRepositoryBlobFromDB(repositoryId uuid.UUID, blobId uuid.UUID, base BaseModel) *RepositoryBlob {
-	return &RepositoryBlob{
-		BaseModel:    base,
-		repositoryId: repositoryId,
-		blobId:       blobId,
-	}
-}
-
-func (r *RepositoryBlob) GetRepositoryId() uuid.UUID {
-	return r.repositoryId
-}
-
-func (r *RepositoryBlob) GetBlobId() uuid.UUID {
-	return r.blobId
 }
 
 type RepositoryBlobFilter struct {
@@ -99,6 +94,6 @@ type RepositoryBlobRepository interface {
 	Single(ctx context.Context, filter *RepositoryBlobFilter) (*RepositoryBlob, error)
 	First(ctx context.Context, filter *RepositoryBlobFilter) (*RepositoryBlob, error)
 	List(ctx context.Context, filter *RepositoryBlobFilter) ([]*RepositoryBlob, int, error)
-	Insert(repositoryBlob *RepositoryBlob)
-	Delete(repositoryBlob *RepositoryBlob)
+	Insert(repositoryBlob *RepositoryBlob) error
+	Delete(repositoryBlob *RepositoryBlob) error
 }

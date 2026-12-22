@@ -36,8 +36,8 @@ func HandleListPats(ctx context.Context, query ListPats) (*ListPatsResponse, err
 
 	for i, pat := range pats {
 		items[i] = ListPatsResponseItem{
-			Id:          pat.GetId(),
-			DisplayName: pat.GetDisplayName(),
+			Id:          pat.ID,
+			DisplayName: pat.DisplayName,
 		}
 	}
 

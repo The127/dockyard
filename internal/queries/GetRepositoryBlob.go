@@ -37,7 +37,7 @@ func HandleGetRepositoryBlob(ctx context.Context, query GetRepositoryBlob) (*Get
 			WithHttpCode(http.StatusNotFound)
 	}
 
-	repositoryBlob, err := dbContext.RepositoryBlobs().First(ctx, repositories.NewRepositoryBlobFilter().ByBlobId(blob.GetId()).ByRepositoryId(query.RepositoryId))
+	repositoryBlob, err := dbContext.RepositoryBlobs().First(ctx, repositories.NewRepositoryBlobFilter().ByBlobId(blob.ID).ByRepositoryId(query.RepositoryId))
 	if err != nil {
 		return nil, fmt.Errorf("getting repository blob: %w", err)
 	}

@@ -36,13 +36,13 @@ func HandleListRepositories(ctx context.Context, query ListRepositories) (*ListR
 		return nil, fmt.Errorf("getting tenant: %w", err)
 	}
 
-	projectFilter := repositories.NewProjectFilter().ByTenantId(tenant.GetId()).BySlug(query.ProjectSlug)
+	projectFilter := repositories.NewProjectFilter().ByTenantId(tenant.ID).BySlug(query.ProjectSlug)
 	project, err := dbContext.Projects().Single(ctx, projectFilter)
 	if err != nil {
 		return nil, fmt.Errorf("getting project: %w", err)
 	}
 
-	repositoryFilter := repositories.NewRepositoryFilter().ByProjectId(project.GetId())
+	repositoryFilter := repositories.NewRepositoryFilter().ByProjectId(project.ID)
 	repos, _, err := dbContext.Repositories().List(ctx, repositoryFilter)
 	if err != nil {
 		return nil, fmt.Errorf("listing repositories: %w", err)
@@ -51,11 +51,11 @@ func HandleListRepositories(ctx context.Context, query ListRepositories) (*ListR
 	items := make([]ListRepositoriesResponseItem, len(repos))
 	for i, repository := range repos {
 		items[i] = ListRepositoriesResponseItem{
-			Id:          repository.GetId(),
-			Slug:        repository.GetSlug(),
-			DisplayName: repository.GetDisplayName(),
-			Description: repository.GetDescription(),
-			IsPublic:    repository.GetIsPublic(),
+			Id:          repository.ID,
+			Slug:        repository.Slug,
+			DisplayName: repository.DisplayName,
+			Description: repository.Description,
+			IsPublic:    repository.IsPublic,
 		}
 	}
 

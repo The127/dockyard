@@ -6,10 +6,8 @@ import "github.com/The127/golinq/migrate"
 
 func init() {
 	migrate.Register(migrate.Migration{
-		ID: "20261221170513_init",
+		ID: "20261222143701_init",
 		Up: func(m *migrate.Builder) {
-			// golinq doesn't create extensions, and the role mapping of a tenant needs this one.
-			m.Sql("CREATE EXTENSION IF NOT EXISTS hstore")
 			m.CreateTable("blobs", func(t *migrate.TableBuilder) {
 				t.Column("id", migrate.UUID)
 				t.Column("created_at", migrate.Time)
@@ -125,7 +123,7 @@ func init() {
 				t.Column("oidc_issuer", migrate.String)
 				t.Column("oidc_role_claim", migrate.String)
 				t.Column("oidc_role_claim_format", migrate.String)
-				t.Column("oidc_role_mapping", migrate.String).ColumnType("hstore")
+				t.Column("oidc_role_mapping", migrate.JSON)
 				t.PrimaryKey("id")
 			})
 			m.CreateTable("users", func(t *migrate.TableBuilder) {
@@ -134,7 +132,7 @@ func init() {
 				t.Column("updated_at", migrate.Time)
 				t.Column("version", migrate.Int)
 				t.Column("tenant_id", migrate.UUID)
-				t.Column("oidc_subject", migrate.String)
+				t.Column("subject", migrate.String)
 				t.Column("display_name", migrate.String).Null()
 				t.Column("email", migrate.String).Null()
 				t.PrimaryKey("id")
@@ -155,7 +153,7 @@ func init() {
 			m.CreateIndex("ix_tags_manifest_id", "tags", "manifest_id")
 			m.CreateIndex("ix_tags_repository_id_name", "tags", "repository_id", "name").Unique()
 			m.CreateIndex("ix_tenants_slug", "tenants", "slug").Unique()
-			m.CreateIndex("ix_users_tenant_id_oidc_subject", "users", "tenant_id", "oidc_subject").Unique()
+			m.CreateIndex("ix_users_tenant_id_subject", "users", "tenant_id", "subject").Unique()
 			m.AddForeignKey("fk_manifests_blob_id_blobs", "manifests", []string{"blob_id"}, "blobs", []string{"id"})
 			m.AddForeignKey("fk_manifests_repository_id_repositories", "manifests", []string{"repository_id"}, "repositories", []string{"id"})
 			m.AddForeignKey("fk_pats_user_id_users", "pats", []string{"user_id"}, "users", []string{"id"})

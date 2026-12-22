@@ -36,18 +36,18 @@ func HandleGetProject(ctx context.Context, query GetProject) (*GetProjectRespons
 		return nil, fmt.Errorf("getting tenant: %w", err)
 	}
 
-	projectFilter := repositories.NewProjectFilter().ByTenantId(tenant.GetId()).BySlug(query.ProjectSlug)
+	projectFilter := repositories.NewProjectFilter().ByTenantId(tenant.ID).BySlug(query.ProjectSlug)
 	project, err := dbContext.Projects().Single(ctx, projectFilter)
 	if err != nil {
 		return nil, fmt.Errorf("getting project: %w", err)
 	}
 
 	return &GetProjectResponse{
-		Id:          project.GetId(),
-		Slug:        project.GetSlug(),
-		DisplayName: project.GetDisplayName(),
-		Description: project.GetDescription(),
-		CreatedAt:   project.GetCreatedAt(),
-		UpdatedAt:   project.GetUpdatedAt(),
+		Id:          project.ID,
+		Slug:        project.Slug,
+		DisplayName: project.DisplayName,
+		Description: project.Description,
+		CreatedAt:   project.CreatedAt,
+		UpdatedAt:   project.UpdatedAt,
 	}, nil
 }

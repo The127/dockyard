@@ -40,7 +40,7 @@ func HandleGetManifestByReference(ctx context.Context, query GetManifestByRefere
 				WithHttpCode(http.StatusNotFound)
 		}
 
-		manifestFilter = repositories.NewManifestFilter().ById(tag.GetRepositoryManifestId())
+		manifestFilter = repositories.NewManifestFilter().ById(tag.ManifestID)
 	} else {
 		manifestFilter = repositories.NewManifestFilter().ByRepositoryId(query.RepositoryId).ByDigest(query.Reference)
 	}
@@ -55,13 +55,13 @@ func HandleGetManifestByReference(ctx context.Context, query GetManifestByRefere
 			WithHttpCode(http.StatusNotFound)
 	}
 
-	blob, err := dbContext.Blobs().First(ctx, repositories.NewBlobFilter().ById(manifest.GetBlobId()))
+	blob, err := dbContext.Blobs().First(ctx, repositories.NewBlobFilter().ById(manifest.BlobID))
 	if err != nil {
 		return nil, fmt.Errorf("getting blob: %w", err)
 	}
 	if blob == nil {
 		return nil, ociError.NewOciError(ociError.BlobUnknown).
-			WithMessage(fmt.Sprintf("blob '%s' does not exist", manifest.GetBlobId()))
+			WithMessage(fmt.Sprintf("blob '%s' does not exist", manifest.BlobID))
 	}
 
 	return &GetManifestByReferenceResponse{

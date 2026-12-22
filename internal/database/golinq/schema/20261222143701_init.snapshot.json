@@ -703,8 +703,7 @@
         },
         {
           "name": "oidc_role_mapping",
-          "type": "string",
-          "sqlType": "hstore"
+          "type": "json"
         }
       ],
       "primaryKey": [
@@ -744,7 +743,7 @@
           "type": "uuid"
         },
         {
-          "name": "oidc_subject",
+          "name": "subject",
           "type": "string"
         },
         {
@@ -763,10 +762,10 @@
       ],
       "indexes": [
         {
-          "name": "ix_users_tenant_id_oidc_subject",
+          "name": "ix_users_tenant_id_subject",
           "columns": [
             "tenant_id",
-            "oidc_subject"
+            "subject"
           ],
           "unique": true
         }

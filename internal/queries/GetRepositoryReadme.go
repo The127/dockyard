@@ -30,24 +30,24 @@ func HandleGetRepositoryReadme(ctx context.Context, query GetRepositoryReadme) (
 		return nil, fmt.Errorf("failed to get tenant: %w", err)
 	}
 
-	project, err := dbContext.Projects().Single(ctx, repositories.NewProjectFilter().ByTenantId(tenant.GetId()).BySlug(query.ProjectSlug))
+	project, err := dbContext.Projects().Single(ctx, repositories.NewProjectFilter().ByTenantId(tenant.ID).BySlug(query.ProjectSlug))
 	if err != nil {
 		return nil, fmt.Errorf("failed to get project: %w", err)
 	}
 
-	repository, err := dbContext.Repositories().Single(ctx, repositories.NewRepositoryFilter().ByProjectId(project.GetId()).BySlug(query.RepositorySlug))
+	repository, err := dbContext.Repositories().Single(ctx, repositories.NewRepositoryFilter().ByProjectId(project.ID).BySlug(query.RepositorySlug))
 	if err != nil {
 		return nil, fmt.Errorf("failed to get repository: %w", err)
 	}
 
 	var content *[]byte
-	if repository.GetReadmeFileId() != nil {
-		file, err := dbContext.Files().Single(ctx, repositories.NewFileFilter().ById(*repository.GetReadmeFileId()))
+	if repository.ReadmeFileID != nil {
+		file, err := dbContext.Files().Single(ctx, repositories.NewFileFilter().ById(*repository.ReadmeFileID))
 		if err != nil {
 			return nil, fmt.Errorf("failed to get readme file: %w", err)
 		}
 
-		content = pointer.To(file.GetData())
+		content = pointer.To(file.Data)
 	}
 
 	return &GetRepositoryReadmeResponse{

@@ -37,7 +37,7 @@ func HandleListUsers(ctx context.Context, query ListUsers) (*ListUsersResponse, 
 			return nil, fmt.Errorf("failed to get tenant: %w", err)
 		}
 
-		userFilter = userFilter.ByTenantId(tenant.GetId())
+		userFilter = userFilter.ByTenantId(tenant.ID)
 	}
 
 	users, _, err := dbContext.Users().List(ctx, userFilter)
@@ -48,10 +48,10 @@ func HandleListUsers(ctx context.Context, query ListUsers) (*ListUsersResponse, 
 	items := make([]ListUsersResponseItem, len(users))
 	for i, user := range users {
 		items[i] = ListUsersResponseItem{
-			Id:          user.GetId(),
-			Subject:     user.GetSubject(),
-			DisplayName: user.GetDisplayName(),
-			Email:       user.GetEmail(),
+			Id:          user.ID,
+			Subject:     user.Subject,
+			DisplayName: user.DisplayName,
+			Email:       user.Email,
 		}
 	}
 

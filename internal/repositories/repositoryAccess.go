@@ -2,16 +2,10 @@ package repositories
 
 import (
 	"context"
-
+	"github.com/The127/golinq/linq"
 	"github.com/google/uuid"
-	"github.com/the127/dockyard/internal/change"
 	"github.com/the127/dockyard/internal/utils/pointer"
-)
-
-type RepositoryAccessChange int
-
-const (
-	RepositoryAccessChangeRole RepositoryAccessChange = iota
+	"time"
 )
 
 type RepositoryAccessRole string
@@ -32,54 +26,31 @@ func (r RepositoryAccessRole) AllowPull() bool {
 }
 
 type RepositoryAccess struct {
-	BaseModel
-	change.List[RepositoryAccessChange]
+	ID        uuid.UUID
+	CreatedAt time.Time
+	UpdatedAt time.Time
+	Version   int `db:",version"`
 
-	repositoryId uuid.UUID
-	userId       uuid.UUID
+	RepositoryID uuid.UUID `index:"ix_repository_accesses_repository_id_user_id,unique"`
+	Repository   linq.ManyToOne[Repository]
+	UserID       uuid.UUID `index:"ix_repository_accesses_repository_id_user_id,unique"`
+	User         linq.ManyToOne[User]
 
-	role RepositoryAccessRole
+	Role RepositoryAccessRole
 }
 
-func NewRepositoryAccess(repositoryId uuid.UUID, userId uuid.UUID, role RepositoryAccessRole) *RepositoryAccess {
+func (RepositoryAccess) TableName() string { return "repository_accesses" }
+
+func NewRepositoryAccess(repositoryID uuid.UUID, userID uuid.UUID, role RepositoryAccessRole) *RepositoryAccess {
+	now := time.Now()
 	return &RepositoryAccess{
-		BaseModel:    NewBaseModel(),
-		List:         change.NewChanges[RepositoryAccessChange](),
-		repositoryId: repositoryId,
-		userId:       userId,
-		role:         role,
+		ID:           uuid.New(),
+		CreatedAt:    now,
+		UpdatedAt:    now,
+		RepositoryID: repositoryID,
+		UserID:       userID,
+		Role:         role,
 	}
-}
-
-func NewRepositoryAccessFromDB(repositoryId uuid.UUID, userId uuid.UUID, role RepositoryAccessRole, base BaseModel) *RepositoryAccess {
-	return &RepositoryAccess{
-		BaseModel:    base,
-		List:         change.NewChanges[RepositoryAccessChange](),
-		repositoryId: repositoryId,
-		userId:       userId,
-		role:         role,
-	}
-}
-
-func (r *RepositoryAccess) GetRepositoryId() uuid.UUID {
-	return r.repositoryId
-}
-
-func (r *RepositoryAccess) GetUserId() uuid.UUID {
-	return r.userId
-}
-
-func (r *RepositoryAccess) GetRole() RepositoryAccessRole {
-	return r.role
-}
-
-func (r *RepositoryAccess) SetRole(role RepositoryAccessRole) {
-	if r.role == role {
-		return
-	}
-
-	r.role = role
-	r.TrackChange(RepositoryAccessChangeRole)
 }
 
 type RepositoryAccessFilter struct {
@@ -141,7 +112,6 @@ func (f *RepositoryAccessFilter) GetUserId() uuid.UUID {
 
 type RepositoryAccessRepository interface {
 	First(ctx context.Context, filter *RepositoryAccessFilter) (*RepositoryAccess, error)
-	Insert(entity *RepositoryAccess)
-	Update(entity *RepositoryAccess)
-	Delete(entity *RepositoryAccess)
+	Insert(entity *RepositoryAccess) error
+	Delete(entity *RepositoryAccess) error
 }

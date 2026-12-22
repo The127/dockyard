@@ -2,84 +2,38 @@ package repositories
 
 import (
 	"context"
-
+	"github.com/The127/golinq/linq"
 	"github.com/google/uuid"
-	"github.com/the127/dockyard/internal/change"
 	"github.com/the127/dockyard/internal/utils/pointer"
-)
-
-type ProjectChange int
-
-const (
-	ProjectChangeDisplayName ProjectChange = iota
-	ProjectChangeDescription
+	"time"
 )
 
 type Project struct {
-	BaseModel
-	change.List[ProjectChange]
+	ID        uuid.UUID
+	CreatedAt time.Time
+	UpdatedAt time.Time
+	Version   int `db:",version"`
 
-	tenantId uuid.UUID
+	TenantID uuid.UUID `index:"ix_projects_tenant_id_slug,unique"`
+	Tenant   linq.ManyToOne[Tenant]
 
-	slug        string
-	displayName string
-
-	description *string
+	Slug        string `index:"ix_projects_tenant_id_slug,unique"`
+	DisplayName string
+	Description *string
 }
 
-func NewProject(tenantId uuid.UUID, slug string, displayName string) *Project {
+func (Project) TableName() string { return "projects" }
+
+func NewProject(tenantID uuid.UUID, slug string, displayName string) *Project {
+	now := time.Now()
 	return &Project{
-		BaseModel:   NewBaseModel(),
-		List:        change.NewChanges[ProjectChange](),
-		tenantId:    tenantId,
-		slug:        slug,
-		displayName: displayName,
+		ID:          uuid.New(),
+		CreatedAt:   now,
+		UpdatedAt:   now,
+		TenantID:    tenantID,
+		Slug:        slug,
+		DisplayName: displayName,
 	}
-}
-
-func NewProjectFromDB(tenantId uuid.UUID, slug string, displayName string, description *string, base BaseModel) *Project {
-	return &Project{
-		BaseModel:   base,
-		List:        change.NewChanges[ProjectChange](),
-		tenantId:    tenantId,
-		slug:        slug,
-		displayName: displayName,
-		description: description,
-	}
-}
-
-func (p *Project) GetSlug() string {
-	return p.slug
-}
-
-func (p *Project) GetDisplayName() string {
-	return p.displayName
-}
-
-func (p *Project) SetDisplayName(displayName string) {
-	if p.displayName == displayName {
-		return
-	}
-
-	p.displayName = displayName
-	p.TrackChange(ProjectChangeDisplayName)
-}
-
-func (p *Project) GetTenantId() uuid.UUID {
-	return p.tenantId
-}
-
-func (p *Project) GetDescription() *string {
-	return p.description
-}
-
-func (p *Project) SetDescription(description *string) {
-	if pointer.Equal(p.description, description) {
-		return
-	}
-
-	p.description = description
-	p.TrackChange(ProjectChangeDescription)
 }
 
 type ProjectFilter struct {
@@ -143,7 +97,6 @@ type ProjectRepository interface {
 	Single(ctx context.Context, filter *ProjectFilter) (*Project, error)
 	First(ctx context.Context, filter *ProjectFilter) (*Project, error)
 	List(ctx context.Context, filter *ProjectFilter) ([]*Project, int, error)
-	Insert(project *Project)
-	Update(project *Project)
-	Delete(project *Project)
+	Insert(project *Project) error
+	Delete(project *Project) error
 }
