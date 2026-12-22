@@ -34,11 +34,13 @@ func HandleCreatePat(ctx context.Context, command CreatePat) (*CreatePatResponse
 	}
 
 	pat, secret := repositories.NewPat(command.UserId, displayName)
-	dbContext.Pats().Insert(pat)
+	if err := dbContext.Pats().Insert(pat); err != nil {
+		return nil, fmt.Errorf("failed to insert pat: %w", err)
+	}
 
 	tokenBytes := make([]byte, 16+len(secret)) // 16 bytes of uuid + length of secret
 
-	idBytes, err := pat.GetId().MarshalBinary()
+	idBytes, err := pat.ID.MarshalBinary()
 	if err != nil {
 		return nil, fmt.Errorf("marshalling pat id: %w", err)
 	}

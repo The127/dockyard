@@ -2,9 +2,10 @@ package repositories
 
 import (
 	"context"
-
+	"github.com/The127/golinq/linq"
 	"github.com/google/uuid"
 	"github.com/the127/dockyard/internal/utils/pointer"
+	"time"
 )
 
 type TagManifestInfo struct {
@@ -12,54 +13,34 @@ type TagManifestInfo struct {
 }
 
 type Tag struct {
-	BaseModel
+	ID        uuid.UUID
+	CreatedAt time.Time
+	UpdatedAt time.Time
+	Version   int `db:",version"`
 
-	repositoryId         uuid.UUID
-	repositoryManifestId uuid.UUID
+	RepositoryID uuid.UUID `index:"ix_tags_repository_id_name,unique"`
+	Repository   linq.ManyToOne[Repository]
+	ManifestID   uuid.UUID
+	Manifest     linq.ManyToOne[Manifest]
 
-	name string
+	Name string `index:"ix_tags_repository_id_name,unique"`
 
-	manifestInfo *TagManifestInfo
+	// ManifestInfo is not a column. The repository fills it when the filter asks for it.
+	ManifestInfo *TagManifestInfo `db:"-"`
 }
 
-func NewTag(repositoryId uuid.UUID, repositoryManifestId uuid.UUID, name string) *Tag {
+func (Tag) TableName() string { return "tags" }
+
+func NewTag(repositoryID uuid.UUID, manifestID uuid.UUID, name string) *Tag {
+	now := time.Now()
 	return &Tag{
-		BaseModel:            NewBaseModel(),
-		repositoryId:         repositoryId,
-		repositoryManifestId: repositoryManifestId,
-		name:                 name,
+		ID:           uuid.New(),
+		CreatedAt:    now,
+		UpdatedAt:    now,
+		RepositoryID: repositoryID,
+		ManifestID:   manifestID,
+		Name:         name,
 	}
-}
-
-func NewTagFromDB(repositoryId uuid.UUID, repositoryManifestId uuid.UUID, name string, manifestInfo *TagManifestInfo, base BaseModel) *Tag {
-	return &Tag{
-		BaseModel:            base,
-		repositoryId:         repositoryId,
-		repositoryManifestId: repositoryManifestId,
-		name:                 name,
-		manifestInfo:         manifestInfo,
-	}
-}
-
-func (t *Tag) GetName() string {
-	return t.name
-}
-
-func (t *Tag) GetRepositoryManifestId() uuid.UUID {
-	return t.repositoryManifestId
-}
-
-func (t *Tag) GetRepositoryId() uuid.UUID {
-	return t.repositoryId
-}
-
-func (t *Tag) GetManifestInfo() *TagManifestInfo {
-	return t.manifestInfo
-}
-
-func (t *Tag) SetManifestInfo(manifestInfo TagManifestInfo) {
-	t.manifestInfo = &manifestInfo
-	// do not track changes on manifest info
 }
 
 type TagFilter struct {
@@ -150,6 +131,6 @@ type TagRepository interface {
 	Single(ctx context.Context, filter *TagFilter) (*Tag, error)
 	First(ctx context.Context, filter *TagFilter) (*Tag, error)
 	List(ctx context.Context, filter *TagFilter) ([]*Tag, int, error)
-	Insert(tag *Tag)
-	Delete(tag *Tag)
+	Insert(tag *Tag) error
+	Delete(tag *Tag) error
 }

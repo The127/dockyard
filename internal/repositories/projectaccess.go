@@ -2,16 +2,10 @@ package repositories
 
 import (
 	"context"
-
+	"github.com/The127/golinq/linq"
 	"github.com/google/uuid"
-	"github.com/the127/dockyard/internal/change"
 	"github.com/the127/dockyard/internal/utils/pointer"
-)
-
-type ProjectAccessChange int
-
-const (
-	ProjectAccessChangeRole ProjectAccessChange = iota
+	"time"
 )
 
 type ProjectAccessRole string
@@ -22,54 +16,31 @@ const (
 )
 
 type ProjectAccess struct {
-	BaseModel
-	change.List[ProjectAccessChange]
+	ID        uuid.UUID
+	CreatedAt time.Time
+	UpdatedAt time.Time
+	Version   int `db:",version"`
 
-	projectId uuid.UUID
-	userId    uuid.UUID
+	ProjectID uuid.UUID `index:"ix_project_accesses_project_id_user_id,unique"`
+	Project   linq.ManyToOne[Project]
+	UserID    uuid.UUID `index:"ix_project_accesses_project_id_user_id,unique"`
+	User      linq.ManyToOne[User]
 
-	role ProjectAccessRole
+	Role ProjectAccessRole
 }
 
-func NewProjectAccess(projectId uuid.UUID, userId uuid.UUID, role ProjectAccessRole) *ProjectAccess {
+func (ProjectAccess) TableName() string { return "project_accesses" }
+
+func NewProjectAccess(projectID uuid.UUID, userID uuid.UUID, role ProjectAccessRole) *ProjectAccess {
+	now := time.Now()
 	return &ProjectAccess{
-		BaseModel: NewBaseModel(),
-		List:      change.NewChanges[ProjectAccessChange](),
-		projectId: projectId,
-		userId:    userId,
-		role:      role,
+		ID:        uuid.New(),
+		CreatedAt: now,
+		UpdatedAt: now,
+		ProjectID: projectID,
+		UserID:    userID,
+		Role:      role,
 	}
-}
-
-func NewProjectAccessFromDB(projectId uuid.UUID, userId uuid.UUID, role ProjectAccessRole, base BaseModel) *ProjectAccess {
-	return &ProjectAccess{
-		BaseModel: base,
-		List:      change.NewChanges[ProjectAccessChange](),
-		projectId: projectId,
-		userId:    userId,
-		role:      role,
-	}
-}
-
-func (p *ProjectAccess) GetProjectId() uuid.UUID {
-	return p.projectId
-}
-
-func (p *ProjectAccess) GetUserId() uuid.UUID {
-	return p.userId
-}
-
-func (p *ProjectAccess) GetRole() ProjectAccessRole {
-	return p.role
-}
-
-func (p *ProjectAccess) SetRole(role ProjectAccessRole) {
-	if p.role == role {
-		return
-	}
-
-	p.role = role
-	p.TrackChange(ProjectAccessChangeRole)
 }
 
 type ProjectAccessFilter struct {
@@ -131,7 +102,6 @@ func (f *ProjectAccessFilter) GetUserId() uuid.UUID {
 
 type ProjectAccessRepository interface {
 	First(ctx context.Context, filter *ProjectAccessFilter) (*ProjectAccess, error)
-	Insert(entity *ProjectAccess)
-	Update(entity *ProjectAccess)
-	Delete(entity *ProjectAccess)
+	Insert(entity *ProjectAccess) error
+	Delete(entity *ProjectAccess) error
 }

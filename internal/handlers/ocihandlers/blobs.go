@@ -49,7 +49,7 @@ func BlobsDownload(w http.ResponseWriter, r *http.Request) {
 
 	med := middlewares.GetMediator(ctx)
 	result, err := mediatr.Send[*queries.GetRepositoryBlobResponse](ctx, med, queries.GetRepositoryBlob{
-		RepositoryId: repository.GetId(),
+		RepositoryId: repository.ID,
 		Digest:       digest,
 	})
 	if err != nil {
@@ -58,7 +58,7 @@ func BlobsDownload(w http.ResponseWriter, r *http.Request) {
 	}
 
 	blobService := ioc.GetDependency[blobStorage.Service](scope)
-	redirectUri, err := blobService.GetBlobDownloadLink(ctx, result.Blob.GetDigest())
+	redirectUri, err := blobService.GetBlobDownloadLink(ctx, result.Blob.Digest)
 	if err != nil {
 		ociError.HandleHttpError(w, r, err)
 		return
@@ -97,7 +97,7 @@ func BlobExists(w http.ResponseWriter, r *http.Request) {
 
 	med := middlewares.GetMediator(ctx)
 	result, err := mediatr.Send[*queries.GetRepositoryBlobResponse](ctx, med, queries.GetRepositoryBlob{
-		RepositoryId: repository.GetId(),
+		RepositoryId: repository.ID,
 		Digest:       digest,
 	})
 	if err != nil {
@@ -105,8 +105,8 @@ func BlobExists(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	w.Header().Set("Docker-Content-Digest", result.Blob.GetDigest())
-	w.Header().Set("Content-Length", strconv.FormatInt(result.Blob.GetSize(), 10))
+	w.Header().Set("Docker-Content-Digest", result.Blob.Digest)
+	w.Header().Set("Content-Length", strconv.FormatInt(result.Blob.Size, 10))
 	w.WriteHeader(http.StatusOK)
 }
 
@@ -147,7 +147,7 @@ func BlobsUploadStart(w http.ResponseWriter, r *http.Request) {
 
 		med := middlewares.GetMediator(ctx)
 		_, err = mediatr.Send[*commands.FinishUploadResponse](ctx, med, commands.FinishUpload{
-			RepositoryId:   repository.GetId(),
+			RepositoryId:   repository.ID,
 			ComputedDigest: uploadResponse.Digest,
 			Size:           uploadResponse.Size,
 		})
@@ -182,10 +182,10 @@ func BlobsUploadStart(w http.ResponseWriter, r *http.Request) {
 	blobService := ioc.GetDependency[blobStorage.Service](scope)
 	uploadSession, err := blobService.StartUploadSession(ctx, blobStorage.StartUploadSessionParams{
 		BlobUploadMode: uploadMode,
-		TenantSlug:     tenant.GetSlug(),
-		ProjectSlug:    project.GetSlug(),
-		RepositorySlug: repository.GetSlug(),
-		RepositoryId:   repository.GetId(),
+		TenantSlug:     tenant.Slug,
+		ProjectSlug:    project.Slug,
+		RepositorySlug: repository.Slug,
+		RepositoryId:   repository.ID,
 	})
 	if err != nil {
 		ociError.HandleHttpError(w, r, err)

@@ -35,17 +35,17 @@ func HandleListTags(ctx context.Context, query ListTags) (*ListTagsResponse, err
 		return nil, fmt.Errorf("failed to get tenant: %w", err)
 	}
 
-	project, err := dbContext.Projects().Single(ctx, repositories.NewProjectFilter().ByTenantId(tenant.GetId()).BySlug(query.ProjectSlug))
+	project, err := dbContext.Projects().Single(ctx, repositories.NewProjectFilter().ByTenantId(tenant.ID).BySlug(query.ProjectSlug))
 	if err != nil {
 		return nil, fmt.Errorf("failed to get project: %w", err)
 	}
 
-	repository, err := dbContext.Repositories().Single(ctx, repositories.NewRepositoryFilter().ByProjectId(project.GetId()).BySlug(query.RepositorySlug))
+	repository, err := dbContext.Repositories().Single(ctx, repositories.NewRepositoryFilter().ByProjectId(project.ID).BySlug(query.RepositorySlug))
 	if err != nil {
 		return nil, fmt.Errorf("failed to get repository: %w", err)
 	}
 
-	tags, _, err := dbContext.Tags().List(ctx, repositories.NewTagFilter().ByRepositoryId(repository.GetId()).WithManifestInfo())
+	tags, _, err := dbContext.Tags().List(ctx, repositories.NewTagFilter().ByRepositoryId(repository.ID).WithManifestInfo())
 	if err != nil {
 		return nil, fmt.Errorf("listing tags: %w", err)
 	}
@@ -53,9 +53,9 @@ func HandleListTags(ctx context.Context, query ListTags) (*ListTagsResponse, err
 	items := make([]ListTagsResponseItem, len(tags))
 	for i, tag := range tags {
 		items[i] = ListTagsResponseItem{
-			Id:     tag.GetId(),
-			Name:   tag.GetName(),
-			Digest: tag.GetManifestInfo().Digest,
+			Id:     tag.ID,
+			Name:   tag.Name,
+			Digest: tag.ManifestInfo.Digest,
 			Size:   -1,
 		}
 	}

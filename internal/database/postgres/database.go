@@ -1,25 +1,19 @@
 package postgres
 
 import (
-	"context"
 	"database/sql"
-	"embed"
 	"fmt"
+
+	"github.com/The127/golinq/dialect/postgres"
+	"github.com/The127/golinq/linq"
 
 	"github.com/the127/dockyard/internal/config"
 	db "github.com/the127/dockyard/internal/database"
+	golinqdatabase "github.com/the127/dockyard/internal/database/golinq"
 	"github.com/the127/dockyard/internal/logging"
 
 	_ "github.com/lib/pq"
-	"github.com/rubenv/sql-migrate"
 )
-
-//go:embed migrations/*
-var migrations embed.FS
-
-type database struct {
-	db *sql.DB
-}
 
 func NewPostgresDatabase(pc config.PostgresConfig) (db.Database, error) {
 	dbConnection, err := ConnectToDatabase(pc)
@@ -27,9 +21,7 @@ func NewPostgresDatabase(pc config.PostgresConfig) (db.Database, error) {
 		return nil, fmt.Errorf("connecting to database: %v", err)
 	}
 
-	return &database{
-		db: dbConnection,
-	}, nil
+	return golinqdatabase.NewDatabase(linq.Open(dbConnection, postgres.Dialect{}))
 }
 
 func ConnectToDatabase(pc config.PostgresConfig) (*sql.DB, error) {
@@ -52,25 +44,4 @@ func ConnectToDatabase(pc config.PostgresConfig) (*sql.DB, error) {
 	}
 
 	return dbConnection, nil
-}
-
-func (d *database) Migrate() error {
-	migrationSource := migrate.EmbedFileSystemMigrationSource{
-		FileSystem: migrations,
-		Root:       "migrations",
-	}
-
-	logging.Logger.Infof("Applying migrations...")
-
-	n, err := migrate.Exec(d.db, "postgres", migrationSource, migrate.Up)
-	if err != nil {
-		return fmt.Errorf("failed to apply migrations: %v", err)
-	}
-
-	logging.Logger.Infof("Applied %d migrations", n)
-	return nil
-}
-
-func (d *database) NewContext(_ context.Context) (db.Context, error) {
-	return newContext(d.db), nil
 }

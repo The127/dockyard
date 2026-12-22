@@ -15,7 +15,9 @@ func getOrCreateBlob(ctx context.Context, dbContext database.Context, digest str
 	}
 	if blob == nil {
 		blob = repositories.NewBlob(digest, size)
-		dbContext.Blobs().Insert(blob)
+		if err := dbContext.Blobs().Insert(blob); err != nil {
+			return nil, fmt.Errorf("failed to insert blob: %w", err)
+		}
 	}
 	return blob, nil
 }
@@ -26,12 +28,12 @@ func getRepository(ctx context.Context, dbContext database.Context, tenantSlug, 
 		return nil, nil, nil, fmt.Errorf("failed to get tenant: %w", err)
 	}
 
-	project, err := dbContext.Projects().Single(ctx, repositories.NewProjectFilter().ByTenantId(tenant.GetId()).BySlug(projectSlug))
+	project, err := dbContext.Projects().Single(ctx, repositories.NewProjectFilter().ByTenantId(tenant.ID).BySlug(projectSlug))
 	if err != nil {
 		return nil, nil, nil, fmt.Errorf("failed to get project: %w", err)
 	}
 
-	repository, err := dbContext.Repositories().Single(ctx, repositories.NewRepositoryFilter().ByProjectId(project.GetId()).BySlug(repositorySlug))
+	repository, err := dbContext.Repositories().Single(ctx, repositories.NewRepositoryFilter().ByProjectId(project.ID).BySlug(repositorySlug))
 	if err != nil {
 		return nil, nil, nil, fmt.Errorf("failed to get repository: %w", err)
 	}

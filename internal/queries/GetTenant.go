@@ -35,10 +35,10 @@ func HandleGetTenant(ctx context.Context, query GetTenant) (*GetTenantResponse, 
 	}
 
 	return &GetTenantResponse{
-		Id:          tenant.GetId(),
-		Slug:        tenant.GetSlug(),
-		DisplayName: tenant.GetDisplayName(),
-		CreatedAt:   tenant.GetCreatedAt(),
-		UpdatedAt:   tenant.GetUpdatedAt(),
+		Id:          tenant.ID,
+		Slug:        tenant.Slug,
+		DisplayName: tenant.DisplayName,
+		CreatedAt:   tenant.CreatedAt,
+		UpdatedAt:   tenant.UpdatedAt,
 	}, nil
 }

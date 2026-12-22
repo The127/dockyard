@@ -28,12 +28,17 @@ git clone https://github.com/The127/dockyard.git
 cd dockyard
 ```
 
-2. Build the application:
+2. Install `golinq`. It translates the database queries to SQL before the build, so you use it in place of `go` for `build`, `test`, `run` and `vet`:
 ```bash
-go build -o dockyard ./cmd/dockyard
+go install github.com/The127/golinq/cmd/golinq@latest
 ```
 
-3. Run the server:
+3. Build the application:
+```bash
+golinq build -o dockyard ./cmd/dockyard
+```
+
+4. Run the server:
 ```bash
 ./dockyard
 ```
@@ -127,13 +132,23 @@ docker pull localhost:8082/tenant/project/myimage:latest
 ### Running Tests
 
 ```bash
-go test ./...
+golinq test ./...
 ```
+
+### Database migrations
+
+The tables follow the types in `internal/repositories`, and `ConfigureModel` in `internal/repositories/model.go` lists them. If you change one, write the migration with golinq and commit the two files it makes:
+
+```bash
+golinq migrations add --dir internal/database/golinq/schema add_something
+```
+
+The server applies new migrations when it starts. The in-memory database is SQLite, and it uses the same migrations as PostgreSQL.
 
 ### Building
 
 ```bash
-go build -o dockyard ./cmd/dockyard
+golinq build -o dockyard ./cmd/dockyard
 ```
 
 ## License

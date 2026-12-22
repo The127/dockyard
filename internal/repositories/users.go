@@ -2,84 +2,37 @@ package repositories
 
 import (
 	"context"
-
+	"github.com/The127/golinq/linq"
 	"github.com/google/uuid"
-	"github.com/the127/dockyard/internal/change"
 	"github.com/the127/dockyard/internal/utils/pointer"
-)
-
-type UserChange int
-
-const (
-	UserChangeDisplayName UserChange = iota
-	UserChangeEmail
+	"time"
 )
 
 type User struct {
-	BaseModel
-	change.List[UserChange]
+	ID        uuid.UUID
+	CreatedAt time.Time
+	UpdatedAt time.Time
+	Version   int `db:",version"`
 
-	tenantId uuid.UUID
-	subject  string
+	TenantID uuid.UUID `index:"ix_users_tenant_id_subject,unique"`
+	Tenant   linq.ManyToOne[Tenant]
 
-	displayName *string
-	email       *string
+	Subject     string `index:"ix_users_tenant_id_subject,unique"`
+	DisplayName *string
+	Email       *string
 }
 
-func NewUser(tenantId uuid.UUID, subject string) *User {
+func (User) TableName() string { return "users" }
+
+func NewUser(tenantID uuid.UUID, subject string) *User {
+	now := time.Now()
 	return &User{
-		BaseModel:   NewBaseModel(),
-		List:        change.NewChanges[UserChange](),
-		tenantId:    tenantId,
-		subject:     subject,
-		displayName: nil,
-		email:       nil,
+		ID:        uuid.New(),
+		CreatedAt: now,
+		UpdatedAt: now,
+		TenantID:  tenantID,
+		Subject:   subject,
 	}
-}
-
-func NewUserFromDB(tenantId uuid.UUID, subject string, displayName *string, email *string, base BaseModel) *User {
-	return &User{
-		BaseModel:   base,
-		List:        change.NewChanges[UserChange](),
-		tenantId:    tenantId,
-		subject:     subject,
-		displayName: displayName,
-		email:       email,
-	}
-}
-
-func (u *User) GetTenantId() uuid.UUID {
-	return u.tenantId
-}
-
-func (u *User) GetSubject() string {
-	return u.subject
-}
-
-func (u *User) GetDisplayName() *string {
-	return u.displayName
-}
-
-func (u *User) SetDisplayName(displayName *string) {
-	if pointer.Equal(u.displayName, displayName) {
-		return
-	}
-
-	u.displayName = displayName
-	u.TrackChange(UserChangeDisplayName)
-}
-
-func (u *User) GetEmail() *string {
-	return u.email
-}
-
-func (u *User) SetEmail(email *string) {
-	if pointer.Equal(u.email, email) {
-		return
-	}
-
-	u.email = email
-	u.TrackChange(UserChangeEmail)
 }
 
 type UserFilter struct {
@@ -143,7 +96,6 @@ type UserRepository interface {
 	Single(ctx context.Context, filter *UserFilter) (*User, error)
 	First(ctx context.Context, filter *UserFilter) (*User, error)
 	List(ctx context.Context, filter *UserFilter) ([]*User, int, error)
-	Insert(user *User)
-	Update(user *User)
-	Delete(user *User)
+	Insert(user *User) error
+	Delete(user *User) error
 }

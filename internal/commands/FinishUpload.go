@@ -28,7 +28,9 @@ func HandleFinishUpload(ctx context.Context, command FinishUpload) (*FinishUploa
 		return nil, err
 	}
 
-	dbContext.RepositoryBlobs().Insert(repositories.NewRepositoryBlob(command.RepositoryId, blob.GetId()))
+	if err := dbContext.RepositoryBlobs().Insert(repositories.NewRepositoryBlob(command.RepositoryId, blob.ID)); err != nil {
+		return nil, fmt.Errorf("failed to insert repository blob: %w", err)
+	}
 
 	err = dbContext.SaveChanges(ctx)
 	if err != nil {

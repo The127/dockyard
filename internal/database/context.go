@@ -6,21 +6,6 @@ import (
 	"github.com/the127/dockyard/internal/repositories"
 )
 
-const (
-	TenantType int = iota
-	ProjectType
-	ProjectAccessType
-	UserType
-	PatType
-	RepositoryType
-	RepositoryAccessType
-	ManifestType
-	TagType
-	BlobType
-	RepositoryBlobType
-	FileType
-)
-
 type Context interface {
 	Tenants() repositories.TenantRepository
 	Projects() repositories.ProjectRepository

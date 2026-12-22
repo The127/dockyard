@@ -2,125 +2,43 @@ package repositories
 
 import (
 	"context"
-
+	"github.com/The127/golinq/linq"
 	"github.com/google/uuid"
-	"github.com/the127/dockyard/internal/change"
 	"github.com/the127/dockyard/internal/utils/pointer"
-)
-
-type RepositoryChange int
-
-const (
-	RepositoryChangeDescription RepositoryChange = iota
-	RepositoryChangeDisplayName
-	RepositoryChangeReadmeFileId
-	RepositoryChangeIsPublic
+	"time"
 )
 
 type Repository struct {
-	BaseModel
-	change.List[RepositoryChange]
+	ID        uuid.UUID
+	CreatedAt time.Time
+	UpdatedAt time.Time
+	Version   int `db:",version"`
 
-	projectId uuid.UUID
+	ProjectID uuid.UUID `index:"ix_repositories_project_id_slug,unique"`
+	Project   linq.ManyToOne[Project]
 
-	slug        string
-	displayName string
+	Slug        string `index:"ix_repositories_project_id_slug,unique"`
+	DisplayName string
+	Description *string
 
-	description  *string
-	readmeFileId *uuid.UUID
+	ReadmeFileID *uuid.UUID
+	ReadmeFile   linq.ManyToOne[File] `fk:"ReadmeFileID"`
 
-	isPublic bool
+	IsPublic bool
 }
 
-func NewRepository(projectId uuid.UUID, slug string, displayName string) *Repository {
+func (Repository) TableName() string { return "repositories" }
+
+func NewRepository(projectID uuid.UUID, slug string, displayName string) *Repository {
+	now := time.Now()
 	return &Repository{
-		BaseModel:   NewBaseModel(),
-		List:        change.NewChanges[RepositoryChange](),
-		projectId:   projectId,
-		slug:        slug,
-		displayName: displayName,
+		ID:          uuid.New(),
+		CreatedAt:   now,
+		UpdatedAt:   now,
+		ProjectID:   projectID,
+		Slug:        slug,
+		DisplayName: displayName,
 	}
-}
-
-func NewRepositoryFromDB(
-	projectId uuid.UUID,
-	slug string,
-	displayName string,
-	description *string,
-	readmeFileId *uuid.UUID,
-	isPublic bool,
-	base BaseModel,
-) *Repository {
-	return &Repository{
-		BaseModel:    base,
-		List:         change.NewChanges[RepositoryChange](),
-		projectId:    projectId,
-		slug:         slug,
-		displayName:  displayName,
-		description:  description,
-		readmeFileId: readmeFileId,
-		isPublic:     isPublic,
-	}
-}
-
-func (r *Repository) GetProjectId() uuid.UUID {
-	return r.projectId
-}
-
-func (r *Repository) GetSlug() string {
-	return r.slug
-}
-
-func (r *Repository) GetDisplayName() string {
-	return r.displayName
-}
-
-func (r *Repository) SetDisplayName(displayName string) {
-	if r.displayName == displayName {
-		return
-	}
-
-	r.displayName = displayName
-	r.TrackChange(RepositoryChangeDisplayName)
-}
-
-func (r *Repository) GetDescription() *string {
-	return r.description
-}
-
-func (r *Repository) SetDescription(description *string) {
-	if pointer.Equal(r.description, description) {
-		return
-	}
-
-	r.description = description
-	r.TrackChange(RepositoryChangeDescription)
-}
-
-func (r *Repository) GetReadmeFileId() *uuid.UUID {
-	return r.readmeFileId
-}
-
-func (r *Repository) SetReadmeFileId(readmeFileId *uuid.UUID) {
-	if pointer.Equal(r.readmeFileId, readmeFileId) {
-		return
-	}
-
-	r.readmeFileId = readmeFileId
-	r.TrackChange(RepositoryChangeReadmeFileId)
-}
-
-func (r *Repository) GetIsPublic() bool {
-	return r.isPublic
-}
-
-func (r *Repository) SetIsPublic(isPublic bool) {
-	if r.isPublic == isPublic {
-		return
-	}
-
-	r.isPublic = isPublic
-	r.TrackChange(RepositoryChangeIsPublic)
 }
 
 type RepositoryFilter struct {
@@ -184,7 +102,6 @@ type RepositoryRepository interface {
 	Single(ctx context.Context, filter *RepositoryFilter) (*Repository, error)
 	First(ctx context.Context, filter *RepositoryFilter) (*Repository, error)
 	List(ctx context.Context, filter *RepositoryFilter) ([]*Repository, int, error)
-	Insert(repository *Repository)
-	Update(repository *Repository)
-	Delete(repository *Repository)
+	Insert(repository *Repository) error
+	Delete(repository *Repository) error
 }

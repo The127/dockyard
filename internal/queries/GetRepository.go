@@ -38,25 +38,25 @@ func HandleGetRepository(ctx context.Context, query GetRepository) (*GetReposito
 		return nil, fmt.Errorf("getting tenant: %w", err)
 	}
 
-	projectFilter := repositories.NewProjectFilter().ByTenantId(tenant.GetId()).BySlug(query.ProjectSlug)
+	projectFilter := repositories.NewProjectFilter().ByTenantId(tenant.ID).BySlug(query.ProjectSlug)
 	project, err := dbContext.Projects().Single(ctx, projectFilter)
 	if err != nil {
 		return nil, fmt.Errorf("getting project: %w", err)
 	}
 
-	repositoryFilter := repositories.NewRepositoryFilter().ByProjectId(project.GetId()).BySlug(query.RepositorySlug)
+	repositoryFilter := repositories.NewRepositoryFilter().ByProjectId(project.ID).BySlug(query.RepositorySlug)
 	repository, err := dbContext.Repositories().Single(ctx, repositoryFilter)
 	if err != nil {
 		return nil, fmt.Errorf("getting repository: %w", err)
 	}
 
 	return &GetRepositoryResponse{
-		Id:          repository.GetId(),
-		Slug:        repository.GetSlug(),
-		DisplayName: repository.GetDisplayName(),
-		Description: repository.GetDescription(),
-		IsPublic:    repository.GetIsPublic(),
-		CreatedAt:   repository.GetCreatedAt(),
-		UpdatedAt:   repository.GetUpdatedAt(),
+		Id:          repository.ID,
+		Slug:        repository.Slug,
+		DisplayName: repository.DisplayName,
+		Description: repository.Description,
+		IsPublic:    repository.IsPublic,
+		CreatedAt:   repository.CreatedAt,
+		UpdatedAt:   repository.UpdatedAt,
 	}, nil
 }

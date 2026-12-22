@@ -30,7 +30,7 @@ func HandleGetTenantOidcInfo(ctx context.Context, query GetTenantOidcInfo) (*Get
 	}
 
 	return &GetTenantOidcInfoResponse{
-		Client: tenant.GetOidcClient(),
-		Issuer: tenant.GetOidcIssuer(),
+		Client: tenant.OidcClient,
+		Issuer: tenant.OidcIssuer,
 	}, nil
 }

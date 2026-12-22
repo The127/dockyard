@@ -82,7 +82,7 @@ func getOciCurrentUser(r *http.Request) (*CurrentUser, error) {
 		func(token *jwt.Token) (interface{}, error) {
 			return signingKey.PublicKey()
 		},
-		jwt.WithAudience(tenant.GetId().String()),
+		jwt.WithAudience(tenant.ID.String()),
 		jwt.WithIssuer(config.C.Server.ExternalDomain),
 		jwt.WithIssuedAt(),
 		jwt.WithExpirationRequired(),

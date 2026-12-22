@@ -2,40 +2,32 @@ package repositories
 
 import (
 	"context"
-
 	"github.com/google/uuid"
 	"github.com/the127/dockyard/internal/utils/pointer"
+	"time"
 )
 
 type Blob struct {
-	BaseModel
+	ID        uuid.UUID
+	CreatedAt time.Time
+	UpdatedAt time.Time
+	Version   int `db:",version"`
 
-	digest string
-	size   int64
+	Digest string `index:"ix_blobs_digest,unique"`
+	Size   int64
 }
+
+func (Blob) TableName() string { return "blobs" }
 
 func NewBlob(digest string, size int64) *Blob {
+	now := time.Now()
 	return &Blob{
-		BaseModel: NewBaseModel(),
-		digest:    digest,
-		size:      size,
+		ID:        uuid.New(),
+		CreatedAt: now,
+		UpdatedAt: now,
+		Digest:    digest,
+		Size:      size,
 	}
-}
-
-func NewBlobFromDB(digest string, size int64, base BaseModel) *Blob {
-	return &Blob{
-		BaseModel: base,
-		digest:    digest,
-		size:      size,
-	}
-}
-
-func (b *Blob) GetDigest() string {
-	return b.digest
-}
-
-func (b *Blob) GetSize() int64 {
-	return b.size
 }
 
 type BlobFilter struct {
@@ -84,6 +76,6 @@ type BlobRepository interface {
 	Single(ctx context.Context, filter *BlobFilter) (*Blob, error)
 	First(ctx context.Context, filter *BlobFilter) (*Blob, error)
 	List(ctx context.Context, filter *BlobFilter) ([]*Blob, int, error)
-	Insert(blob *Blob)
-	Delete(blob *Blob)
+	Insert(blob *Blob) error
+	Delete(blob *Blob) error
 }

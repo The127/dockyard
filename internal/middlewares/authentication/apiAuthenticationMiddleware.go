@@ -69,13 +69,13 @@ func getApiCurrentUser(r *http.Request, tenantSlug string) (*CurrentUser, error)
 	}
 
 	// build oidc verifier
-	provider, err := oidc.NewProvider(ctx, tenant.GetOidcIssuer())
+	provider, err := oidc.NewProvider(ctx, tenant.OidcIssuer)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create oidc provider: %w", err)
 	}
 
 	verifier := provider.Verifier(&oidc.Config{
-		ClientID: tenant.GetOidcClient(),
+		ClientID: tenant.OidcClient,
 	})
 
 	// Verify token
@@ -92,9 +92,9 @@ func getApiCurrentUser(r *http.Request, tenantSlug string) (*CurrentUser, error)
 	}
 
 	var roles []string
-	rawRoles, ok := claims[tenant.GetOidcRoleClaim()]
+	rawRoles, ok := claims[tenant.OidcRoleClaim]
 	if ok {
-		switch tenant.GetOidcRoleClaimFormat() {
+		switch tenant.OidcRoleClaimFormat {
 		case "array":
 			rolesArray, ok := rawRoles.([]interface{})
 			if ok {
@@ -122,13 +122,13 @@ func getApiCurrentUser(r *http.Request, tenantSlug string) (*CurrentUser, error)
 			}
 
 		default:
-			panic(fmt.Errorf("unsupported role claim format: %s", tenant.GetOidcRoleClaimFormat()))
+			panic(fmt.Errorf("unsupported role claim format: %s", tenant.OidcRoleClaimFormat))
 		}
 	}
 
 	// apply tenant role mapping
 	var mappedRoles []string
-	tenantRoleMapping := tenant.GetOidcRoleMapping()
+	tenantRoleMapping := tenant.OidcRoleMapping
 	for _, role := range roles {
 		mappedRole, ok := tenantRoleMapping[role]
 		if ok {
@@ -143,19 +143,21 @@ func getApiCurrentUser(r *http.Request, tenantSlug string) (*CurrentUser, error)
 	}
 
 	if user == nil {
-		user = repositories.NewUser(tenant.GetId(), idToken.Subject)
+		user = repositories.NewUser(tenant.ID, idToken.Subject)
 
 		emailClaim, ok := claims["email"].(string)
 		if ok && emailClaim != "" {
-			user.SetEmail(&emailClaim)
+			user.Email = &emailClaim
 		}
 
 		nameClaim, ok := claims["name"].(string)
 		if ok && nameClaim != "" {
-			user.SetDisplayName(&nameClaim)
+			user.DisplayName = &nameClaim
 		}
 
-		dbContext.Users().Insert(user)
+		if err := dbContext.Users().Insert(user); err != nil {
+			return nil, fmt.Errorf("failed to insert user: %w", err)
+		}
 
 		err = dbContext.SaveChanges(ctx)
 		if err != nil {
@@ -164,8 +166,8 @@ func getApiCurrentUser(r *http.Request, tenantSlug string) (*CurrentUser, error)
 	}
 
 	return &CurrentUser{
-		TenantId: tenant.GetId(),
-		UserId:   user.GetId(),
+		TenantId: tenant.ID,
+		UserId:   user.ID,
 		Roles:    mappedRoles,
 	}, nil
 }

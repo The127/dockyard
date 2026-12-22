@@ -2,55 +2,40 @@ package repositories
 
 import (
 	"context"
-
+	"github.com/The127/golinq/linq"
 	"github.com/google/uuid"
 	"github.com/the127/dockyard/internal/utils/pointer"
+	"time"
 )
 
 type Manifest struct {
-	BaseModel
+	ID        uuid.UUID
+	CreatedAt time.Time
+	UpdatedAt time.Time
+	Version   int `db:",version"`
 
-	repositoryId uuid.UUID
-	blobId       uuid.UUID
+	RepositoryID uuid.UUID `index:"ix_manifests_repository_id_digest,unique"`
+	Repository   linq.ManyToOne[Repository]
+	BlobID       uuid.UUID
+	Blob         linq.ManyToOne[Blob]
 
-	digest    string
-	mediaType string
+	Digest    string `index:"ix_manifests_repository_id_digest,unique"`
+	MediaType string
 }
 
-func NewManifest(repositoryId uuid.UUID, blobId uuid.UUID, reference string, mediaType string) *Manifest {
+func (Manifest) TableName() string { return "manifests" }
+
+func NewManifest(repositoryID uuid.UUID, blobID uuid.UUID, digest string, mediaType string) *Manifest {
+	now := time.Now()
 	return &Manifest{
-		BaseModel:    NewBaseModel(),
-		repositoryId: repositoryId,
-		blobId:       blobId,
-		digest:       reference,
-		mediaType:    mediaType,
+		ID:           uuid.New(),
+		CreatedAt:    now,
+		UpdatedAt:    now,
+		RepositoryID: repositoryID,
+		BlobID:       blobID,
+		Digest:       digest,
+		MediaType:    mediaType,
 	}
-}
-
-func NewManifestFromDB(repositoryId uuid.UUID, blobId uuid.UUID, reference string, mediaType string, base BaseModel) *Manifest {
-	return &Manifest{
-		BaseModel:    base,
-		repositoryId: repositoryId,
-		blobId:       blobId,
-		digest:       reference,
-		mediaType:    mediaType,
-	}
-}
-
-func (m *Manifest) GetRepositoryId() uuid.UUID {
-	return m.repositoryId
-}
-
-func (m *Manifest) GetDigest() string {
-	return m.digest
-}
-
-func (m *Manifest) GetBlobId() uuid.UUID {
-	return m.blobId
-}
-
-func (m *Manifest) GetMediaType() string {
-	return m.mediaType
 }
 
 type ManifestFilter struct {
@@ -129,6 +114,6 @@ type ManifestRepository interface {
 	Single(ctx context.Context, filter *ManifestFilter) (*Manifest, error)
 	First(ctx context.Context, filter *ManifestFilter) (*Manifest, error)
 	List(ctx context.Context, filter *ManifestFilter) ([]*Manifest, int, error)
-	Insert(manifest *Manifest)
-	Delete(manifest *Manifest)
+	Insert(manifest *Manifest) error
+	Delete(manifest *Manifest) error
 }

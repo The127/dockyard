@@ -57,7 +57,7 @@ func ManifestsDownload(w http.ResponseWriter, r *http.Request) {
 
 	med := middlewares.GetMediator(ctx)
 	result, err := mediatr.Send[*queries.GetManifestByReferenceResponse](ctx, med, queries.GetManifestByReference{
-		RepositoryId: repository.GetId(),
+		RepositoryId: repository.ID,
 		Reference:    reference,
 	})
 	if err != nil {
@@ -67,11 +67,11 @@ func ManifestsDownload(w http.ResponseWriter, r *http.Request) {
 
 	blobService := ioc.GetDependency[blobStorage.Service](scope)
 
-	w.Header().Set("Content-Type", result.Manifest.GetMediaType())
-	w.Header().Set("Docker-Content-Digest", result.Blob.GetDigest())
-	w.Header().Set("Content-Length", strconv.FormatInt(result.Blob.GetSize(), 10))
+	w.Header().Set("Content-Type", result.Manifest.MediaType)
+	w.Header().Set("Docker-Content-Digest", result.Blob.Digest)
+	w.Header().Set("Content-Length", strconv.FormatInt(result.Blob.Size, 10))
 
-	if err := blobService.DownloadBlob(ctx, w, result.Blob.GetDigest()); err != nil {
+	if err := blobService.DownloadBlob(ctx, w, result.Blob.Digest); err != nil {
 		ociError.HandleHttpError(w, r, err)
 		return
 	}
@@ -107,7 +107,7 @@ func ManifestsExists(w http.ResponseWriter, r *http.Request) {
 
 	med := middlewares.GetMediator(ctx)
 	result, err := mediatr.Send[*queries.GetManifestByReferenceResponse](ctx, med, queries.GetManifestByReference{
-		RepositoryId: repository.GetId(),
+		RepositoryId: repository.ID,
 		Reference:    reference,
 	})
 	if err != nil {
@@ -115,9 +115,9 @@ func ManifestsExists(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	w.Header().Set("Content-Type", result.Manifest.GetMediaType())
-	w.Header().Set("Docker-Content-Digest", result.Blob.GetDigest())
-	w.Header().Set("Content-Length", strconv.FormatInt(result.Blob.GetSize(), 10))
+	w.Header().Set("Content-Type", result.Manifest.MediaType)
+	w.Header().Set("Docker-Content-Digest", result.Blob.Digest)
+	w.Header().Set("Content-Length", strconv.FormatInt(result.Blob.Size, 10))
 	w.WriteHeader(http.StatusOK)
 }
 
@@ -184,7 +184,7 @@ func UploadManifest(w http.ResponseWriter, r *http.Request) {
 
 	med := middlewares.GetMediator(ctx)
 	result, err := mediatr.Send[*commands.UploadManifestResponse](ctx, med, commands.UploadManifest{
-		RepositoryId: repository.GetId(),
+		RepositoryId: repository.ID,
 		Reference:    reference,
 		Digest:       digest,
 		MediaType:    mediaType,

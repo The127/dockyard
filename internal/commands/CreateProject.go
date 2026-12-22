@@ -36,16 +36,20 @@ func HandleCreateProject(ctx context.Context, command CreateProject) (*CreatePro
 		return nil, fmt.Errorf("failed to get tenant: %w", err)
 	}
 
-	project := repositories.NewProject(tenant.GetId(), command.Slug, command.DisplayName)
-	project.SetDescription(command.Description)
+	project := repositories.NewProject(tenant.ID, command.Slug, command.DisplayName)
+	project.Description = command.Description
 
 	projectRepository := dbContext.Projects()
-	projectRepository.Insert(project)
+	if err := projectRepository.Insert(project); err != nil {
+		return nil, fmt.Errorf("failed to insert project: %w", err)
+	}
 
-	projectAccess := repositories.NewProjectAccess(project.GetId(), command.UserId, repositories.ProjectAccessRoleAdmin)
-	dbContext.ProjectAccess().Insert(projectAccess)
+	projectAccess := repositories.NewProjectAccess(project.ID, command.UserId, repositories.ProjectAccessRoleAdmin)
+	if err := dbContext.ProjectAccess().Insert(projectAccess); err != nil {
+		return nil, fmt.Errorf("failed to insert project access: %w", err)
+	}
 
 	return &CreateProjectResponse{
-		Id: project.GetId(),
+		Id: project.ID,
 	}, nil
 }

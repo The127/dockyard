@@ -51,7 +51,7 @@ func getRepositoryByIdentifier(ctx context.Context, dbContext database.Context, 
 			WithHttpCode(http.StatusNotFound)
 	}
 
-	project, err := dbContext.Projects().First(ctx, repositories.NewProjectFilter().ByTenantId(tenant.GetId()).BySlug(repoIdentifier.ProjectSlug))
+	project, err := dbContext.Projects().First(ctx, repositories.NewProjectFilter().ByTenantId(tenant.ID).BySlug(repoIdentifier.ProjectSlug))
 	if err != nil {
 		return nil, nil, nil, err
 	}
@@ -61,7 +61,7 @@ func getRepositoryByIdentifier(ctx context.Context, dbContext database.Context, 
 			WithHttpCode(http.StatusNotFound)
 	}
 
-	repository, err := dbContext.Repositories().First(ctx, repositories.NewRepositoryFilter().ByProjectId(project.GetId()).BySlug(repoIdentifier.RepositorySlug))
+	repository, err := dbContext.Repositories().First(ctx, repositories.NewRepositoryFilter().ByProjectId(project.ID).BySlug(repoIdentifier.RepositorySlug))
 	if err != nil {
 		return nil, nil, nil, err
 	}
