@@ -1,16 +1,27 @@
-# Dependabot configuration for Keyline
-# Keeps dependencies up to date across Go modules, Docker, and GitHub Actions
+# Dependabot configuration for dockyard
+# Keeps dependencies up to date across Go modules, Docker, GitHub Actions, Nix and submodules
 # https://docs.github.com/code-security/dependabot/dependabot-version-updates/configuration-options-for-the-dependabot.yml-file
 
 version: 2
 updates:
-  # Go modules dependencies
+  # Go modules
   - package-ecosystem: "gomod"
     directory: "/"
     schedule:
       interval: "weekly"
       day: "monday"
       time: "09:00"
+    # Auto-merge is on, so wait a week before taking a new release. That gives
+    # the ecosystem time to find a bad one.
+    cooldown:
+      default-days: 7
+    groups:
+      patch:
+        update-types:
+          - "patch"
+      minor:
+        update-types:
+          - "minor"
     open-pull-requests-limit: 5
     labels:
       - "dependencies"
@@ -19,13 +30,24 @@ updates:
       prefix: "chore"
       include: "scope"
 
-  # Docker dependencies in docker-compose.yml
+  # The base images in the Containerfile
   - package-ecosystem: "docker"
     directory: "/"
     schedule:
       interval: "weekly"
       day: "monday"
       time: "09:00"
+    # Auto-merge is on, so wait a week before taking a new release. That gives
+    # the ecosystem time to find a bad one.
+    cooldown:
+      default-days: 7
+    groups:
+      patch:
+        update-types:
+          - "patch"
+      minor:
+        update-types:
+          - "minor"
     open-pull-requests-limit: 3
     labels:
       - "dependencies"
@@ -34,17 +56,108 @@ updates:
       prefix: "chore"
       include: "scope"
 
-  # GitHub Actions dependencies
+  # The images in the compose files
+  - package-ecosystem: "docker-compose"
+    directories:
+      - "/"
+      - "/test/e2e"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "09:00"
+    # Auto-merge is on, so wait a week before taking a new release. That gives
+    # the ecosystem time to find a bad one.
+    cooldown:
+      default-days: 7
+    groups:
+      patch:
+        update-types:
+          - "patch"
+      minor:
+        update-types:
+          - "minor"
+    open-pull-requests-limit: 3
+    labels:
+      - "dependencies"
+      - "docker"
+    commit-message:
+      prefix: "chore"
+      include: "scope"
+
+  # GitHub Actions
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
       interval: "weekly"
       day: "monday"
       time: "09:00"
+    # Auto-merge is on, so wait a week before taking a new release. That gives
+    # the ecosystem time to find a bad one.
+    cooldown:
+      default-days: 7
+    groups:
+      patch:
+        update-types:
+          - "patch"
+      minor:
+        update-types:
+          - "minor"
     open-pull-requests-limit: 3
     labels:
       - "dependencies"
       - "github-actions"
+    commit-message:
+      prefix: "chore"
+      include: "scope"
+
+  # The inputs in flake.lock
+  - package-ecosystem: "nix"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "09:00"
+    # Auto-merge is on, so wait a week before taking a new release. That gives
+    # the ecosystem time to find a bad one.
+    cooldown:
+      default-days: 7
+    groups:
+      patch:
+        update-types:
+          - "patch"
+      minor:
+        update-types:
+          - "minor"
+    open-pull-requests-limit: 3
+    labels:
+      - "dependencies"
+      - "nix"
+    commit-message:
+      prefix: "chore"
+      include: "scope"
+
+  # The bats libraries in test/e2e/lib
+  - package-ecosystem: "gitsubmodule"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "09:00"
+    # Auto-merge is on, so wait a week before taking a new release. That gives
+    # the ecosystem time to find a bad one.
+    cooldown:
+      default-days: 7
+    groups:
+      patch:
+        update-types:
+          - "patch"
+      minor:
+        update-types:
+          - "minor"
+    open-pull-requests-limit: 3
+    labels:
+      - "dependencies"
+      - "submodules"
     commit-message:
       prefix: "chore"
       include: "scope"
