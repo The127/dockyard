@@ -143,7 +143,7 @@ golinq test ./...
 
 ### Recipes
 
-The `justfile` lists the common tasks. Run `just` to see them. For example, `just ci` runs the build, the vet, the linter and the unit tests.
+The `justfile` lists the common tasks. Run `just` to see them. For example, `just ci` runs the build, the vet, the linter, the unit tests, a check that the Containerfile and `go.mod` use the same Go release, a scan of the dependencies for known vulnerabilities (`govulncheck`) and a scan of every commit for secrets (`gitleaks`).
 
 ### Coverage
 
