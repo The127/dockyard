@@ -54,15 +54,11 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Set up Go
-        uses: actions/setup-go@v7
-        with:
-          go-version-file: go.mod
+      - name: Install Nix
+        uses: cachix/install-nix-action@v32.1.1
 
-      - name: Run golangci-lint (v2)
-        uses: golangci/golangci-lint-action@v9
-        with:
-          version: v2.15.0
+      - name: Run linters
+        run: nix develop --command just lint
 
   test:
     runs-on: ubuntu-latest
@@ -71,16 +67,11 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Set up Go
-        uses: actions/setup-go@v7
-        with:
-          go-version-file: go.mod
-
-      - name: Install golinq
-        run: go install github.com/The127/golinq/cmd/golinq@$(go list -m -f '{{.Version}}' github.com/The127/golinq)
+      - name: Install Nix
+        uses: cachix/install-nix-action@v32.1.1
 
       - name: Run unit tests
-        run: golinq test -v ./...
+        run: nix develop --command just test
 
   build:
     runs-on: ubuntu-latest
@@ -89,16 +80,11 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Set up Go
-        uses: actions/setup-go@v7
-        with:
-          go-version-file: go.mod
+      - name: Install Nix
+        uses: cachix/install-nix-action@v32.1.1
 
-      - name: Install golinq
-        run: go install github.com/The127/golinq/cmd/golinq@$(go list -m -f '{{.Version}}' github.com/The127/golinq)
-
-      - name: Build binary
-        run: golinq build ./...
+      - name: Build and vet
+        run: nix develop --command just vet
 
   e2e:
     runs-on: ubuntu-latest
@@ -109,22 +95,11 @@ jobs:
         with:
           submodules: true
 
-      - name: Set up Go
-        uses: actions/setup-go@v7
-        with:
-          go-version-file: go.mod
-
-      - name: Install golinq
-        run: go install github.com/The127/golinq/cmd/golinq@$(go list -m -f '{{.Version}}' github.com/The127/golinq)
-
-      - name: Install just
-        uses: extractions/setup-just@v3
-
-      - name: Install bats
-        run: sudo apt-get update && sudo apt-get install -y bats
+      - name: Install Nix
+        uses: cachix/install-nix-action@v32.1.1
 
       - name: Run end-to-end tests
-        run: just e2e::run
+        run: nix develop --command just e2e::run
 
       - name: Show the server log
         if: failure()
