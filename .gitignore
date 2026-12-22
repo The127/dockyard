@@ -123,3 +123,5 @@ TODO.md
 keys
 
 blobs
+build
+test/e2e/.e2e
