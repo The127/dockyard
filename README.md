@@ -129,6 +129,12 @@ docker pull localhost:8082/tenant/project/myimage:latest
 
 ## Development
 
+### Nix shell
+
+If you use [Nix](https://nixos.org) or [Lix](https://lix.systems) with flakes, the repository has a shell with every tool you need: Go, golinq, just, bats, golangci-lint, jq, curl and docker-compose. With [direnv](https://direnv.net), run `direnv allow` once. Without it, run `nix develop`.
+
+The shell installs golinq in `.tools/bin`, at the version in `go.mod`. It uses the Go from nixpkgs and lets Go download the release that `go.mod` asks for, if nixpkgs is behind.
+
 ### Running Tests
 
 ```bash
