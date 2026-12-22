@@ -1,5 +1,6 @@
 compose := env('COMPOSE', 'docker compose')
 pid_file := '.e2e/dockyard.pid'
+coverage_directory := '.e2e/coverage'
 
 # Start the database and the login service, and wait until the login service answers.
 up:
@@ -13,13 +14,14 @@ up:
     echo "The login service did not answer in time." >&2
     exit 1
 
-# Build the server and start it against the stack, and wait until it answers.
+# Build the server with coverage measuring and start it against the stack, and wait until it answers.
 start:
     #!/usr/bin/env sh
     set -eu
-    mkdir -p .e2e
-    (cd ../.. && golinq build -o build/dockyard ./cmd/dockyard)
-    ../../build/dockyard --config dockyard.yaml --environment DEVELOPMENT > .e2e/dockyard.log 2>&1 &
+    rm -rf {{coverage_directory}}
+    mkdir -p {{coverage_directory}}
+    (cd ../.. && golinq build -cover -coverpkg=./... -o build/dockyard-cover ./cmd/dockyard)
+    GOCOVERDIR={{coverage_directory}} ../../build/dockyard-cover --config dockyard.yaml --environment DEVELOPMENT > .e2e/dockyard.log 2>&1 &
     echo $! > {{pid_file}}
     for _ in $(seq 60); do
         [ "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:18082/v2/)" = 401 ] && exit 0
@@ -28,12 +30,22 @@ start:
     echo "The server did not answer in time. Its log is .e2e/dockyard.log." >&2
     exit 1
 
-# Stop the server that start started.
+# Stop the server that start started. It writes its coverage when it exits, so this waits for that.
 stop:
     #!/usr/bin/env sh
-    [ -f {{pid_file}} ] && kill "$(cat {{pid_file}})" 2> /dev/null
+    [ -f {{pid_file}} ] || exit 0
+    pid=$(cat {{pid_file}})
+    kill "$pid" 2> /dev/null || true
+    for _ in $(seq 30); do
+        kill -0 "$pid" 2> /dev/null || break
+        sleep 1
+    done
     rm -f {{pid_file}}
-    exit 0
+
+# Write the coverage of the end-to-end tests to coverage/e2e.out, after a run.
+coverage:
+    mkdir -p ../../coverage
+    go tool covdata textfmt -i={{coverage_directory}} -o ../../coverage/e2e.out
 
 # Stop everything and delete its data.
 down: stop

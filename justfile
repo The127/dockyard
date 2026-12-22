@@ -14,9 +14,19 @@ vet:
     golinq build ./...
     golinq vet ./...
 
-# Run the unit tests.
+# Run the unit tests, and write their coverage to coverage/unit.out.
 test:
-    golinq test ./...
+    mkdir -p coverage
+    golinq test -coverpkg=./... -coverprofile=coverage/unit.out ./...
+
+# Print the total coverage of every file in coverage/.
+coverage:
+    #!/usr/bin/env sh
+    set -eu
+    for file in coverage/*.out; do
+        printf '%s: ' "$file"
+        go tool cover -func="$file" | tail -1 | awk '{ print $NF }'
+    done
 
 # Lint the Go code, as .golangci.yml says.
 lint:
