@@ -145,6 +145,12 @@ golinq test ./...
 
 The `justfile` lists the common tasks. Run `just` to see them. For example, `just ci` runs the build, the vet, the linter and the unit tests.
 
+### Coverage
+
+`just test` writes the coverage of the unit tests to `coverage/unit.out`. After `just e2e::run`, `just e2e::coverage` writes the coverage of the end-to-end tests to `coverage/e2e.out`. The server for those tests is built with coverage measuring. `just coverage` prints the total of each file in `coverage/`. To see which lines a file covers, run `go tool cover -html=coverage/e2e.out`.
+
+CI uploads both files to [Codecov](https://about.codecov.io), as the flags `unit` and `e2e`. Its checks only inform. They never fail a pull request.
+
 ### End-to-end tests
 
 The end-to-end tests start the server against PostgreSQL and a login service in containers. Then they push and pull images through the registry API. You need [just](https://just.systems), [bats](https://bats-core.readthedocs.io), Docker with compose, curl and jq. The tests use two submodules, so clone with `--recurse-submodules`, or run `git submodule update --init`.
