@@ -16,7 +16,7 @@ services:
       - /var/lib/postgresql/data
 
   keyline:
-    image: ghcr.io/the127/keyline:dev-618
+    image: ghcr.io/the127/keyline:dev-910
     platform: linux/amd64
     command: ["/app/api", "--config", "/app/config.yaml"]
     ports:
