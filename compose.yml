@@ -24,7 +24,7 @@ services:
 
 
   keyline-ui:
-    image: ghcr.io/the127/keyline-ui:v0.2.0
+    image: ghcr.io/the127/keyline-ui:v0.4.5
     platform: linux/amd64
     container_name: keyline-ui
     ports: ["5177:80"]
